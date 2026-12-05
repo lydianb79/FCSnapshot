@@ -77,23 +77,61 @@ struct SnapshotListView: View {
         }
     }
 
+    /// Snapshots grouped by day when sorted by date; one flat group otherwise.
+    private var groups: [(title: String, items: [Snapshot])] {
+        let items = model.filteredSnapshots
+        guard model.sort == .date else { return [("", items)] }
+        let calendar = Calendar.current
+        var order: [String] = []
+        var grouped: [String: [Snapshot]] = [:]
+        for snapshot in items {
+            let date = snapshot.sidecar.createdAt
+            let title = calendar.isDateInToday(date) ? "Today"
+                : calendar.isDateInYesterday(date) ? "Yesterday"
+                : date.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
+            if grouped[title] == nil { order.append(title) }
+            grouped[title, default: []].append(snapshot)
+        }
+        return order.map { ($0, grouped[$0]!) }
+    }
+
     private var list: some View {
         @Bindable var model = model
         return List(selection: $model.selection) {
-            ForEach(model.filteredSnapshots) { snapshot in
-                SnapshotRow(snapshot: snapshot, match: model.match(for: snapshot))
-                    .tag(snapshot.id)
-                    .draggable(snapshot.folder)
-                    .contextMenu { contextMenu(for: snapshot) }
+            ForEach(groups, id: \.title) { group in
+                Section {
+                    ForEach(group.items) { snapshot in
+                        SnapshotRow(snapshot: snapshot, match: model.match(for: snapshot))
+                            .tag(snapshot.id)
+                            .draggable(snapshot.folder)
+                            .contextMenu { contextMenu(for: snapshot) }
+                    }
+                } header: {
+                    if !group.title.isEmpty {
+                        Text(group.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.subtle)
+                    }
+                }
             }
         }
         .listStyle(.inset)
-        .alternatingRowBackgrounds()
+        .scrollContentBackground(.hidden)
+        .contentMargins(.top, 10, for: .scrollContent)
+        .safeAreaInset(edge: .top, spacing: 0) { filterChips }
         .onDeleteCommand { confirmTrash = model.selectedSnapshots }
         .contextMenu(forSelectionType: URL.self) { _ in } primaryAction: { ids in
             if ids.count == 1 { model.reveal(model.snapshots.filter { ids.contains($0.id) }) }
         }
         .toolbar {
+            ToolbarItem {
+                Menu {
+                    filterMenu
+                } label: {
+                    Label("Filter", systemImage: hasFacetFilter ? "line.3.horizontal.decrease.circle.fill"
+                                                                : "line.3.horizontal.decrease.circle")
+                }
+                .menuIndicator(.hidden)
+                .help("Filter by firmware, board, MCU or version")
+            }
             ToolbarItem {
                 Menu {
                     Picker("Sort By", selection: $model.sort) {
@@ -108,6 +146,81 @@ struct SnapshotListView: View {
             }
         }
         .animation(.snappy, value: model.filteredSnapshots.map(\.id))
+    }
+
+    // MARK: Filters
+
+    private var hasFacetFilter: Bool {
+        model.filter.variant != nil || model.filter.board != nil || model.filter.mcu != nil || model.filter.version != nil
+    }
+
+    @ViewBuilder
+    private var filterMenu: some View {
+        @Bindable var model = model
+        Picker("Firmware", selection: $model.filter.variant) {
+            Text("Any firmware").tag(FirmwareVariant?.none)
+            ForEach(FirmwareVariant.allCases.filter { v in model.snapshots.contains { $0.sidecar.variant == v } }, id: \.self) {
+                Text($0.displayName).tag(Optional($0))
+            }
+        }
+        facetPicker("Board", values: model.distinct(\.board), selection: $model.filter.board)
+        facetPicker("MCU", values: model.distinct { $0.mcu ?? "Unknown" }, selection: $model.filter.mcu)
+        facetPicker("Version", values: model.distinct(\.version), selection: $model.filter.version)
+        if hasFacetFilter {
+            Divider()
+            Button("Clear Filters") { clearFacets() }
+        }
+    }
+
+    private func facetPicker(_ title: String, values: [String], selection: Binding<String?>) -> some View {
+        Picker(title, selection: selection) {
+            Text("Any \(title.lowercased())").tag(String?.none)
+            ForEach(values, id: \.self) { Text($0).tag(Optional($0)) }
+        }
+    }
+
+    private func clearFacets() {
+        withAnimation(.snappy) {
+            model.filter.variant = nil
+            model.filter.board = nil
+            model.filter.mcu = nil
+            model.filter.version = nil
+        }
+    }
+
+    /// Active filters as removable chips above the list.
+    @ViewBuilder
+    private var filterChips: some View {
+        if hasFacetFilter {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    if let v = model.filter.variant { chip(v.displayName) { model.filter.variant = nil } }
+                    if let b = model.filter.board { chip(b) { model.filter.board = nil } }
+                    if let m = model.filter.mcu { chip(m) { model.filter.mcu = nil } }
+                    if let v = model.filter.version { chip(v) { model.filter.version = nil } }
+                    Button("Clear", action: clearFacets).buttonStyle(.link).font(.callout)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+            }
+            .background(.bar)
+        }
+    }
+
+    private func chip(_ text: String, remove: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(.snappy) { remove() }
+        } label: {
+            HStack(spacing: 4) {
+                Text(text).font(.callout.weight(.medium))
+                Image(systemName: "xmark.circle.fill").foregroundStyle(Color.subtle)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(Color.accentColor.opacity(0.15), in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .help("Remove filter")
     }
 
     @ViewBuilder
@@ -180,47 +293,71 @@ struct SnapshotRow: View {
 
     var body: some View {
         let s = snapshot.sidecar
-        HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(match == .sameBoard ? s.variant.accent : .clear)
-                .frame(width: 4)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    VariantBadge(variant: s.variant, compact: true).fixedSize()
-                    Text(s.version).font(.body.weight(.semibold).monospacedDigit()).fixedSize()
-                    Text(s.board).font(.body).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+        HStack(spacing: 12) {
+            IconTile(systemImage: s.kind.symbol, tint: s.kind.tint, size: 34)
+                .overlay(alignment: .bottomTrailing) {
                     if s.editedFrom != nil {
-                        Image(systemName: "pencil.circle").foregroundStyle(.blue)
+                        Image(systemName: "pencil.circle.fill")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.white, Color.accentColor)
+                            .offset(x: 4, y: 4)
                             .help("Edited copy of \(s.editedFrom ?? "")")
-                            .accessibilityLabel("Edited copy")
                     }
                 }
-                if !s.label.isEmpty {
-                    Text(s.label).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(s.board).font(.headline).lineLimit(1).truncationMode(.middle)
+                    if !s.label.isEmpty {
+                        Text(s.label)
+                            .font(.callout)
+                            .foregroundStyle(Color.subtle)
+                            .lineLimit(1)
+                    }
                 }
-                HStack(spacing: 8) {
-                    Text(s.createdAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
+                HStack(spacing: 6) {
+                    Circle().fill(s.variant.accent).frame(width: 7, height: 7)
+                    Text("\(s.variant.displayName) \(s.version)")
+                    Text("·")
                     Text(s.mcu ?? "MCU unknown")
-                    Text(snapshot.sizeText)
+                    if let group = snapshot.group {
+                        Text("·")
+                        Label(group, systemImage: "folder").labelStyle(.titleAndIcon)
+                    }
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.subheadline)
+                .foregroundStyle(Color.subtle)
                 .lineLimit(1)
             }
             Spacer(minLength: 8)
-            if case .incompatible(let reason) = match {
-                Image(systemName: "nosign").foregroundStyle(.secondary).help(reason)
-                    .accessibilityLabel("Not compatible: \(reason)")
-            } else if match == .sameBoard {
-                Image(systemName: "checkmark.seal.fill").foregroundStyle(s.variant.accent).help("Matches the connected board")
-                    .accessibilityLabel("Matches the connected board")
+            VStack(alignment: .trailing, spacing: 3) {
+                HStack(spacing: 6) {
+                    matchIcon
+                    Text(s.createdAt, format: .dateTime.hour().minute())
+                        .font(.callout.monospacedDigit())
+                }
+                Text(snapshot.isFull ? snapshot.sizeText : "Settings")
+                    .font(.caption)
+                    .foregroundStyle(Color.subtle)
             }
-            KindBadge(kind: s.kind).fixedSize()
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 5)
         .opacity(isIncompatible ? 0.45 : 1)
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(s.board), \(s.variant.displayName) \(s.version), \(s.kind.title)\(s.label.isEmpty ? "" : ", \(s.label)")")
+    }
+
+    @ViewBuilder
+    private var matchIcon: some View {
+        switch match {
+        case .sameBoard:
+            Image(systemName: "checkmark.seal.fill").foregroundStyle(snapshot.sidecar.variant.accent)
+                .help("Fits the connected board").accessibilityLabel("Fits the connected board")
+        case .incompatible(let reason):
+            Image(systemName: "nosign").foregroundStyle(Color.subtle).help(reason)
+                .accessibilityLabel("Doesn't fit: \(reason)")
+        default:
+            EmptyView()
+        }
     }
 
     private var isIncompatible: Bool {
@@ -250,7 +387,7 @@ struct RenameSheet: View {
             Text("All files: " + SnapshotNaming.baseName(date: snapshot.sidecar.createdAt, variant: snapshot.sidecar.variant,
                                                         version: snapshot.sidecar.version, board: snapshot.sidecar.board, label: label) + ".*")
                 .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.subtle)
                 .textSelection(.enabled)
             HStack {
                 Spacer()

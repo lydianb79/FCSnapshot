@@ -1,65 +1,90 @@
 import FCKit
 import SwiftUI
 
+/// What the sidebar selects: a library view or a folder.
+enum SidebarItem: Hashable {
+    case all, firmware, settings, unfiled, folder(String)
+}
+
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
     @State private var naming: FolderNaming?
     @State private var deleting: String?
-    @State private var dropTarget: GroupFilter?
+    @State private var dropTarget: SidebarItem?
+
+    /// Native list selection mapped onto the library filter (other filters are kept).
+    private var selection: Binding<SidebarItem?> {
+        Binding(
+            get: {
+                switch model.filter.group {
+                case .unfiled?: return .unfiled
+                case .named(let name)?: return .folder(name)
+                case nil:
+                    switch model.filter.kind {
+                    case .full?: return .firmware
+                    case .settingsOnly?: return .settings
+                    case nil: return .all
+                    }
+                }
+            },
+            set: { item in
+                withAnimation(.snappy) {
+                    switch item ?? .all {
+                    case .all: model.filter.kind = nil; model.filter.group = nil
+                    case .firmware: model.filter.kind = .full; model.filter.group = nil
+                    case .settings: model.filter.kind = .settingsOnly; model.filter.group = nil
+                    case .unfiled: model.filter.kind = nil; model.filter.group = .unfiled
+                    case .folder(let name): model.filter.kind = nil; model.filter.group = .named(name)
+                    }
+                }
+            })
+    }
 
     var body: some View {
-        @Bindable var model = model
-        List {
-            Section("Connected") {
+        List(selection: selection) {
+            Section {
                 DeviceCard()
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
+                    .listRowInsets(EdgeInsets(top: 2, leading: 2, bottom: 10, trailing: 2))
                     .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            } header: {
+                Text("Board")
             }
 
             Section("Library") {
-                filterRow("All Snapshots", systemImage: "tray.full", count: model.snapshots.count, isOn: !model.filter.isActive) {
-                    model.filter = LibraryFilter()
-                }
-                filterRow("Firmware + Settings", systemImage: "memorychip", count: model.snapshots.filter(\.isFull).count,
-                          isOn: model.filter.kind == .full) { toggle(\.kind, .full) }
-                filterRow("Settings", systemImage: "slider.horizontal.3", count: model.snapshots.filter { !$0.isFull }.count,
-                          isOn: model.filter.kind == .settingsOnly) { toggle(\.kind, .settingsOnly) }
+                Label("All Snapshots", systemImage: "tray.full")
+                    .badge(model.snapshots.count)
+                    .tag(SidebarItem.all)
+                Label("Firmware + Settings", systemImage: SnapshotKind.full.symbol)
+                    .badge(model.snapshots.filter(\.isFull).count)
+                    .tag(SidebarItem.firmware)
+                Label("Settings", systemImage: SnapshotKind.settingsOnly.symbol)
+                    .badge(model.snapshots.filter { !$0.isFull }.count)
+                    .tag(SidebarItem.settings)
             }
 
             Section {
-                folderRow("Unfiled", systemImage: "tray", filter: .unfiled,
+                folderRow("Unfiled", systemImage: "tray", item: .unfiled,
                           count: model.snapshots.filter { $0.group == nil }.count, destination: nil)
                 ForEach(model.groups, id: \.self) { name in
-                    folderRow(name, systemImage: "folder", filter: .named(name),
+                    folderRow(name, systemImage: "folder", item: .folder(name),
                               count: model.snapshots.filter { $0.group == name }.count, destination: name)
                         .contextMenu {
                             Button("Rename Folder…", systemImage: "pencil") { naming = .rename(name) }
                             Button("Delete Folder…", systemImage: "trash", role: .destructive) { deleting = name }
                         }
                 }
-                Button {
-                    naming = .new
-                } label: {
-                    Label("New Folder…", systemImage: "folder.badge.plus")
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .disabled(model.libraryURL == nil)
             } header: {
-                Text("Folders")
-            }
-
-            Section("Firmware") {
-                ForEach(FirmwareVariant.allCases.filter { $0 != .unknown || model.snapshots.contains { s in s.sidecar.variant == .unknown } }, id: \.self) { variant in
-                    filterRow(variant.displayName, systemImage: variant.symbol, tint: variant.accent,
-                              count: model.snapshots.filter { $0.sidecar.variant == variant }.count,
-                              isOn: model.filter.variant == variant) { toggle(\.variant, variant) }
+                HStack {
+                    Text("Folders")
+                    Spacer()
+                    Button("New Folder", systemImage: "plus") { naming = .new }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .disabled(model.libraryURL == nil)
+                        .help("New folder")
                 }
             }
-
-            facet("Board", values: model.distinct(\.board), keyPath: \.board, systemImage: "cpu")
-            facet("MCU", values: model.distinct { $0.mcu ?? "Unknown" }, keyPath: \.mcu, systemImage: "memorychip")
-            facet("Version", values: model.distinct(\.version), keyPath: \.version, systemImage: "number")
         }
         .listStyle(.sidebar)
         .sheet(item: $naming) { naming in
@@ -81,67 +106,22 @@ struct SidebarView: View {
         }
     }
 
-    /// A folder row: filters the list when clicked, accepts snapshots dragged from the list.
-    private func folderRow(_ title: String, systemImage: String, filter: GroupFilter, count: Int, destination: String?) -> some View {
-        filterRow(title, systemImage: systemImage, count: count, isOn: model.filter.group == filter) {
-            withAnimation(.snappy) {
-                model.filter.group = model.filter.group == filter ? nil : filter
+    /// A folder row: selectable, and accepts snapshots dragged from the list.
+    private func folderRow(_ title: String, systemImage: String, item: SidebarItem, count: Int, destination: String?) -> some View {
+        Label(title, systemImage: systemImage)
+            .badge(count)
+            .tag(item)
+            .listRowBackground(dropTarget == item ? RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.3)) : nil)
+            .dropDestination(for: URL.self) { urls, _ in
+                let items = model.snapshots(for: urls)
+                guard !items.isEmpty else { return false }
+                model.move(items, to: destination)
+                return true
+            } isTargeted: { targeted in
+                dropTarget = targeted ? item : (dropTarget == item ? nil : dropTarget)
             }
-        }
-        .padding(.vertical, 1)
-        .background(dropTarget == filter ? Color.accentColor.opacity(0.25) : .clear, in: .rect(cornerRadius: 6))
-        .dropDestination(for: URL.self) { urls, _ in
-            let items = model.snapshots(for: urls)
-            guard !items.isEmpty else { return false }
-            model.move(items, to: destination)
-            return true
-        } isTargeted: { targeted in
-            dropTarget = targeted ? filter : (dropTarget == filter ? nil : dropTarget)
-        }
-        .help(destination == nil ? "Snapshots not in any folder. Drop snapshots here to take them out of a folder."
-                                 : "Drop snapshots here to move them into “\(title)”.")
-    }
-
-    private func toggle<T: Equatable>(_ keyPath: WritableKeyPath<LibraryFilter, T?>, _ value: T) {
-        withAnimation(.snappy) {
-            model.filter[keyPath: keyPath] = model.filter[keyPath: keyPath] == value ? nil : value
-        }
-    }
-
-    @ViewBuilder
-    private func facet(_ title: String, values: [String], keyPath: WritableKeyPath<LibraryFilter, String?>, systemImage: String) -> some View {
-        if values.count > 1 {
-            Section(title) {
-                ForEach(values, id: \.self) { value in
-                    filterRow(value, systemImage: systemImage, count: nil, isOn: model.filter[keyPath: keyPath] == value) {
-                        toggle(keyPath, value)
-                    }
-                }
-            }
-        }
-    }
-
-    private func filterRow(_ title: String, systemImage: String, tint: Color? = nil, count: Int?, isOn: Bool,
-                           action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                Label {
-                    Text(title).lineLimit(1)
-                } icon: {
-                    Image(systemName: systemImage).foregroundStyle(tint ?? .secondary)
-                }
-                Spacer()
-                if let count {
-                    Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                if isOn {
-                    Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(.tint)
-                }
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+            .help(destination == nil ? "Snapshots not in any folder. Drop snapshots here to take them out of a folder."
+                                     : "Drop snapshots here to move them into “\(title)”.")
     }
 }
 
@@ -178,7 +158,7 @@ struct FolderNameSheet: View {
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(save)
             Text("Folders are real folders inside your library, so they show up in Finder too.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Color.subtle)
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)

@@ -35,6 +35,13 @@ struct FCSnapshotApp: App {
         .defaultSize(width: 1240, height: 780)
         .commands { AppCommands(model: model) }
 
+        Window("About FC Snapshot", id: "about") {
+            AboutView()
+        }
+        .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar)
+        .restorationBehavior(.disabled)
+
         Settings {
             SettingsView()
                 .environment(model)
@@ -53,8 +60,13 @@ struct FCSnapshotApp: App {
 
 struct AppCommands: Commands {
     let model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About FC Snapshot") { openWindow(id: "about") }
+        }
+
         CommandGroup(replacing: .newItem) {
             Button("Back Up Settings") { model.backUpSettings() }
                 .keyboardShortcut("n")

@@ -107,11 +107,11 @@ struct ContentView: View {
                 Label("Simulation", systemImage: "testtube.2")
                     .labelStyle(.titleAndIcon)
                     .font(.callout.weight(.semibold))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.accentColor)
                     .fixedSize()
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
-                    .background(.orange.opacity(0.15), in: .capsule)
+                    .background(Color.accentColor.opacity(0.15), in: .capsule)
                     .help("Simulation mode is on — real USB devices are hidden")
             }
             .sharedBackgroundVisibility(.hidden)

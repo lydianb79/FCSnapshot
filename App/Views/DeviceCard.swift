@@ -17,19 +17,33 @@ struct DeviceCard: View {
                 .controlSize(.small)
             }
 
-            if let board = model.selectedBoard {
+            if (switching && model.selectedBoard == nil) || selectedIsConnecting, let board = lastBoard {
+                // The board re-enumerates while switching modes or is still being identified:
+                // keep showing the last complete view so the card doesn't jump.
+                content(for: board, status: lastStatus)
+            } else if let board = model.selectedBoard {
                 content(for: board, status: model.boardStatus[board.id])
-                    .transition(.blurReplace)
+                    .transition(.opacity)
             } else {
-                emptyState.transition(.blurReplace)
-                if let op = model.operation, op.kind.isCompact {
-                    DFUStatusView(operation: op)
-                }
+                emptyState.transition(.opacity)
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular.tint(tint.opacity(0.10)), in: .rect(cornerRadius: 18))
+        .card(padding: 14)
+        .background {
+            if let op = model.operation, op.kind.isCompact {
+                CompactOperationSheets(operation: op)
+            }
+        }
+        .onChange(of: model.selectedBoardID, initial: true) { _, _ in rememberBoard() }
+        .onChange(of: model.selectedBoardStatus) { _, _ in rememberBoard() }
+        .overlay(alignment: .top) {
+            // Thin accent line in the firmware's (or DFU) colour.
+            UnevenRoundedRectangle(topLeadingRadius: 14, topTrailingRadius: 14, style: .continuous)
+                .fill(tint)
+                .frame(height: 3)
+                .padding(.horizontal, 0.5)
+                .opacity(tint == .clear ? 0 : 1)
+        }
         .animation(.snappy, value: model.selectedBoardID)
         .animation(.snappy, value: model.selectedBoardStatus)
     }
@@ -50,17 +64,22 @@ struct DeviceCard: View {
     }
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label("No flight controller", systemImage: "cable.connector.slash")
-                .font(.headline)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                IconTile(systemImage: "cable.connector.slash", tint: .gray, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("No flight controller").font(.headline)
+                    Text("Waiting for USB…").font(.callout).foregroundStyle(Color.subtle)
+                }
+            }
             Text("Plug in a Betaflight or INAV board over USB. If nothing shows up, try another cable — many USB cables only charge.")
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.subtle)
                 .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             if model.simulationEnabled {
                 Text("Simulation mode is on: use Device ▸ Connect Simulated Board.")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.accentColor)
             }
         }
     }
@@ -73,10 +92,10 @@ struct DeviceCard: View {
         case (.firmware(let port, _), .busy(let error)):
             header(mode: .busy, title: (port.path as NSString).lastPathComponent)
             InlineBanner(systemImage: "lock.fill", title: error.title, message: error.message + " " + (error.recovery ?? ""),
-                         tint: .yellow, actionTitle: "Retry") { model.identify(board) }
+                         tint: Color.accentColor, actionTitle: "Retry") { model.identify(board) }
         case (.firmware(let port, _), .notResponding(let reason)):
             header(mode: .notResponding, title: (port.path as NSString).lastPathComponent)
-            Text(reason).font(.callout).foregroundStyle(.secondary).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+            Text(reason).font(.callout).foregroundStyle(Color.subtle).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Retry") { model.identify(board) }
                 Button("Enter DFU Manually…") { showManualGuide = true }
@@ -89,8 +108,64 @@ struct DeviceCard: View {
             bootloader(device: device, backend: backend, families: status.flatMap { if case .bootloader(_, let f) = $0 { f } else { nil } } ?? [])
         }
 
-        if let op = model.operation, op.kind.isCompact {
-            DFUStatusView(operation: op)
+    }
+
+    @State private var lastBoard: ConnectedBoard?
+    @State private var lastStatus: BoardStatus?
+
+    private func rememberBoard() {
+        guard let board = model.selectedBoard else { return }
+        switch model.boardStatus[board.id] {
+        case .ready?, .bootloader?:
+            lastBoard = board
+            lastStatus = model.boardStatus[board.id]
+        default:
+            break  // keep the last complete view while connecting
+        }
+    }
+
+    /// A firmware board that appeared but hasn't been identified yet.
+    private var selectedIsConnecting: Bool {
+        guard case .firmware? = model.selectedBoard else { return false }
+        switch model.selectedBoardStatus {
+        case nil, .identifying?: return true
+        default: return false
+        }
+    }
+
+    /// Enter / Exit DFU is running.
+    private var switching: Bool {
+        guard let op = model.operation, op.kind.isCompact else { return false }
+        return !op.isFinished
+    }
+
+    /// The mode pill, replaced by live progress while switching modes.
+    @ViewBuilder
+    private func modePill(_ pill: Pill) -> some View {
+        if switching || selectedIsConnecting {
+            let text = model.operation.map { switching ? Self.switchingText($0) : "Connecting…" } ?? "Connecting…"
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text(text).font(.caption.weight(.semibold))
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .foregroundStyle(Color.subtle)
+            .background(.secondary.opacity(0.14), in: .capsule)
+            .fixedSize()
+            .accessibilityLabel(text)
+        } else {
+            pill
+        }
+    }
+
+    static func switchingText(_ op: OperationModel) -> String {
+        if op.manualGuide != nil { return "Waiting for manual DFU entry…" }
+        switch op.currentStep?.step {
+        case .enterBootloader: return "Rebooting into DFU…"
+        case .detectBootloader: return "Waiting for bootloader…"
+        case .restartFirmware: return "Starting firmware…"
+        default: return "Working…"
         }
     }
 
@@ -107,30 +182,29 @@ struct DeviceCard: View {
     }
 
     private func ready(identity: FirmwareIdentity, family: MCUFamily?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Image(systemName: identity.variant.symbol)
-                    .foregroundStyle(identity.variant.accent)
-                    .font(.title2)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(identity.board).font(.title3.weight(.semibold)).lineLimit(1)
-                    HStack(spacing: 6) {
-                        VariantBadge(variant: identity.variant)
-                        Text(identity.version).font(.callout.monospacedDigit())
-                    }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                IconTile(systemImage: identity.variant.symbol, tint: identity.variant.accent, size: 40)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(identity.board).font(.title3.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                    FirmwareBadge(variant: identity.variant, version: identity.version)
+                }
+                Spacer(minLength: 0)
+            }
+            modePill(Pill(text: "Firmware running", systemImage: "circle.fill", tint: Color.neutralTint))
+                .accessibilityLabel("Mode: firmware running")
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                GridRow {
+                    Fact(label: "MCU", value: identity.mcuName ?? family?.name ?? "Detected in DFU")
+                    Fact(label: "Target", value: identity.targetName)
+                }
+                GridRow {
+                    Fact(label: "Git", value: identity.gitHash, monospaced: true)
+                    Fact(label: "Built", value: identity.buildDate)
                 }
             }
-            ModeBadge(mode: .firmware)
-            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 3) {
-                row("Target", identity.targetName)
-                row("MCU", identity.mcuName ?? family?.name ?? "Detected in bootloader")
-                row("Git", identity.gitHash)
-                row("Built", identity.buildDateTime)
-            }
-            .font(.caption)
 
-            actionSection(title: "Settings", systemImage: "slider.horizontal.3", tint: .purple,
+            actionSection(title: "Settings", systemImage: "slider.horizontal.3", tint: Color.neutralTint,
                           backUp: model.backUpSettings, canBackUp: model.canBackUpSettings,
                           backUpHelp: "Back up this board's settings: diff all, dump all and board info (⌘N)",
                           restore: model.restoreSettings, canRestore: model.canRestoreSettings,
@@ -141,13 +215,13 @@ struct DeviceCard: View {
 
             if let family, !family.supportsFullSnapshot {
                 Label("Firmware backups aren't possible on \(family.name): its flash can't be read.", systemImage: "info.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.callout)
+                    .foregroundStyle(Color.subtle)
                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             } else {
                 Label("Firmware + settings are backed up and restored in DFU mode:", systemImage: "memorychip")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.callout)
+                    .foregroundStyle(Color.subtle)
                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             }
 
@@ -158,7 +232,6 @@ struct DeviceCard: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glass)
-            .tint(.orange)
             .controlSize(.large)
             .disabled(!model.canEnterDFU)
             .help("Reboot the flight controller into its bootloader (⌘D)")
@@ -166,25 +239,30 @@ struct DeviceCard: View {
     }
 
     private func bootloader(device: USBDeviceInfo, backend: BackendKind?, families: [MCUFamily]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Image(systemName: "memorychip").font(.title2).foregroundStyle(.orange).accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                IconTile(systemImage: "memorychip.fill", tint: Color.accentColor, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(families.count == 1 ? families[0].name : (families.first?.bootloader.name ?? "Bootloader"))
+                    Text(model.identityBeforeDFU?.board
+                         ?? (families.count == 1 ? families[0].name : (families.first?.bootloader.name ?? "Bootloader")))
                         .font(.title3.weight(.semibold))
-                        .lineLimit(2)
-                    Text(device.usbID.description).font(.caption.monospaced()).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
+                    if let installed = model.identityBeforeDFU {
+                        FirmwareBadge(variant: installed.variant, version: installed.version, prefix: "Installed:")
+                    } else {
+                        Text(families.first?.bootloader.name ?? device.usbID.description)
+                            .font(.callout).foregroundStyle(Color.subtle).lineLimit(1)
+                    }
                 }
+                Spacer(minLength: 0)
             }
-            ModeBadge(mode: .bootloader)
-            if let product = device.productName {
-                Text(product).font(.caption).foregroundStyle(.secondary)
-            }
+            modePill(Pill(text: "DFU mode · \(device.usbID)", systemImage: "circle.fill", tint: Color.accentColor))
+                .accessibilityLabel("Mode: bootloader")
             if backend == nil || backend == .settingsOnly {
                 Text("FC Snapshot can't talk to this bootloader. Unplug and replug the board to start the firmware.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Color.subtle)
             }
-            actionSection(title: "Firmware + Settings", systemImage: "memorychip.fill", tint: .green,
+            actionSection(title: "Firmware + Settings", systemImage: "memorychip.fill", tint: Color.accentColor,
                           backUp: model.backUpFirmware, canBackUp: model.canBackUpFirmware,
                           backUpHelp: "Back up the whole flash: firmware and settings, bit-exact (⇧⌘N)",
                           restore: model.restoreFirmware, canRestore: model.canRestoreFirmware,
@@ -202,7 +280,6 @@ struct DeviceCard: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glass)
-            .tint(.green)
             .controlSize(.large)
             .disabled(!model.canExitDFU)
             .help("Start the firmware from bootloader mode (⌘D)")
@@ -226,11 +303,11 @@ struct DeviceCard: View {
             // The pair above already explains snapshot-level problems; only add the settings-specific reason.
             if model.selectedSnapshot != nil, model.firmwareRestoreProblem == nil, let problem = model.firmwareOnlyRestoreProblem {
                 Label(problem, systemImage: "info.circle")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Color.subtle)
                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("Keeps this board's current settings.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Color.subtle)
             }
         }
     }
@@ -241,9 +318,11 @@ struct DeviceCard: View {
                                restore: @escaping () -> Void, canRestore: Bool, restoreProblem: String?,
                                restoreHelp: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(title.uppercased(), systemImage: systemImage)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(tint)
+            Label {
+                Text(title).font(.subheadline.weight(.semibold))
+            } icon: {
+                Image(systemName: systemImage).foregroundStyle(tint)
+            }
             HStack(spacing: 8) {
                 Button(action: backUp) {
                     Label("Back Up", systemImage: "square.and.arrow.down")
@@ -257,6 +336,7 @@ struct DeviceCard: View {
                     Label("Restore", systemImage: "arrow.uturn.backward")
                         .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.glass)
                 .disabled(!canRestore)
                 .help(restoreProblem ?? restoreHelp)
                 .accessibilityLabel("Restore \(title.lowercased())")
@@ -266,10 +346,11 @@ struct DeviceCard: View {
 
             if model.selectedSnapshot == nil {
                 Text("Select a snapshot in the list to restore it.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Color.subtle)
+                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             } else if let restoreProblem, !model.isBusy {
                 Label(restoreProblem, systemImage: "nosign")
-                    .font(.caption).foregroundStyle(.orange)
+                    .font(.callout).foregroundStyle(Color.accentColor)
                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -277,55 +358,25 @@ struct DeviceCard: View {
 
     private func row(_ title: String, _ value: String) -> some View {
         GridRow {
-            Text(title).foregroundStyle(.secondary)
+            Text(title).foregroundStyle(Color.subtle)
             Text(value.isEmpty ? "—" : value).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
         }
     }
 }
 
-/// Live status of Enter/Exit DFU (rebooting → waiting for bootloader → detected).
-struct DFUStatusView: View {
-    @Environment(AppModel.self) private var model
+/// Sheets that Enter/Exit DFU may need (manual DFU guide, confirmation); takes no space in the card.
+struct CompactOperationSheets: View {
     let operation: OperationModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            switch operation.phase {
-            case .running, .configuring:
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(statusText).font(.callout)
-                }
-            case .succeeded(let message):
-                Label(message, systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.callout)
-                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-            case .failed(let error, _, _):
-                Label(error.message, systemImage: "xmark.octagon.fill").foregroundStyle(.red).font(.callout)
-                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-            case .cancelled:
-                Label("Cancelled", systemImage: "xmark.circle").foregroundStyle(.secondary).font(.callout)
+        Color.clear
+            .frame(width: 0, height: 0)
+            .sheet(item: Binding(get: { operation.manualGuide.map { ManualGuideItem(kind: $0) } }, set: { _ in })) { item in
+                ManualBootloaderSheet(kind: item.kind, familyName: operation.manualGuideFamily, watching: true) { operation.cancel() }
             }
-            if operation.isFinished {
-                Button("Dismiss") { model.dismissOperation() }.controlSize(.small)
+            .sheet(item: Binding(get: { operation.pendingPrompt }, set: { _ in })) { pending in
+                PromptView(pending: pending, operation: operation)
             }
-        }
-        .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-        .padding(.top, 4)
-        .sheet(item: Binding(get: { operation.manualGuide.map { ManualGuideItem(kind: $0) } }, set: { _ in })) { item in
-            ManualBootloaderSheet(kind: item.kind, familyName: operation.manualGuideFamily, watching: true) { operation.cancel() }
-        }
-        .sheet(item: Binding(get: { operation.pendingPrompt }, set: { _ in })) { pending in
-            PromptView(pending: pending, operation: operation)
-        }
-    }
-
-    private var statusText: String {
-        switch operation.currentStep?.step {
-        case .enterBootloader: "Rebooting…"
-        case .detectBootloader: "Waiting for bootloader…"
-        case .restartFirmware: "Starting firmware…"
-        default: "Working…"
-        }
     }
 }
 

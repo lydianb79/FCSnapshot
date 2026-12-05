@@ -1029,11 +1029,11 @@ final class AppModel {
             for board in self.boards where self.boardStatus[board.id] == nil || self.boardStatus[board.id] == .identifying {
                 self.identify(board)
             }
-            if op.kind.isCompact, case .succeeded = op.phase {
-                Task { [weak self] in
-                    try? await Task.sleep(for: .seconds(5))
-                    if self?.operation === op { self?.dismissOperation() }
-                }
+            // Enter/Exit DFU: the card shows the new state itself, so no lingering message.
+            // A failure opens as an error sheet instead.
+            if op.kind.isCompact {
+                if case .failed(let error, _, _) = op.phase { self.presentedError = error }
+                if self.operation === op { self.dismissOperation() }
             }
         }
         return op

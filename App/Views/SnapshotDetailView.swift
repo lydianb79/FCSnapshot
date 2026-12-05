@@ -16,25 +16,27 @@ struct SnapshotDetailView: View {
     var body: some View {
         let s = snapshot.sidecar
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 header(s)
                 if let original = s.editedFrom {
                     InlineBanner(systemImage: "pencil.circle.fill", title: "Edited copy",
                                  message: s.kind == .full
                                     ? "Settings edited from \(original). The firmware image still holds the original settings: after restoring the firmware, apply the edited settings (the app offers this)."
                                     : "Settings edited from \(original). The original is unchanged.",
-                                 tint: .blue)
+                                 tint: Color.accentColor)
                 }
                 if let reason = s.settingsOnlyReason, s.kind == .settingsOnly {
-                    InlineBanner(systemImage: "info.circle.fill", title: "Settings snapshot", message: reason, tint: .purple)
+                    InlineBanner(systemImage: "info.circle.fill", title: "Settings snapshot", message: reason, tint: Color.neutralTint)
                 }
                 metadata(s)
                 notesEditor
                 diffViewer
             }
-            .padding(20)
-            .frame(maxWidth: 1200, alignment: .leading)
+            .padding(24)
+            .frame(maxWidth: 1100, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
+        .background(Color(nsColor: .windowBackgroundColor))
         .task(id: snapshot.id) {
             notes = snapshot.sidecar.notes
             diff = await Task.detached { [url = snapshot.settingsURL] in
@@ -63,25 +65,32 @@ struct SnapshotDetailView: View {
     }
 
     private func header(_ s: SnapshotSidecar) -> some View {
-        HStack(alignment: .top) {
+        HStack(alignment: .center, spacing: 16) {
+            IconTile(systemImage: s.kind.symbol, tint: s.kind.tint, size: 64)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
-                    VariantBadge(variant: s.variant)
-                    KindBadge(kind: s.kind)
-                }
-                Text("\(s.board)").font(.largeTitle.weight(.semibold))
-                HStack(spacing: 6) {
-                    Text("\(s.variant.displayName) \(s.version)").font(.title3)
-                    if !s.label.isEmpty {
-                        Text("· \(s.label)").font(.title3).foregroundStyle(.secondary)
-                    }
-                    Button("Rename", systemImage: "pencil") { renaming = true }
+                    Text(s.board).font(.largeTitle.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
+                    Button("Rename Label", systemImage: "pencil") { renaming = true }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
                         .help("Rename label")
                 }
+                HStack(spacing: 8) {
+                    Text("\(s.variant.displayName) \(s.version)")
+                        .font(.title3)
+                        .foregroundStyle(Color.subtle)
+                    if !s.label.isEmpty {
+                        Text(s.label).font(.title3.weight(.medium))
+                    }
+                }
+                HStack(spacing: 6) {
+                    Pill(text: s.kind.title, systemImage: s.kind.symbol, tint: s.kind.tint)
+                    Pill(text: s.variant.displayName, tint: s.variant.accent)
+                    Pill(text: snapshot.group ?? "Unfiled", systemImage: "folder", tint: .secondary)
+                    if s.editedFrom != nil { Pill(text: "Edited copy", systemImage: "pencil", tint: Color.accentColor) }
+                }
             }
-            Spacer()
+            Spacer(minLength: 12)
             Button {
                 model.compareWithBoard()
             } label: {
@@ -92,62 +101,91 @@ struct SnapshotDetailView: View {
                 }
             }
             .buttonStyle(.glass)
+            .controlSize(.large)
             .disabled(!model.canCompareWithBoard)
             .help(model.selectedIdentity == nil
                   ? "Connect a board running its firmware to compare its current settings with this snapshot"
                   : "Read the board's current settings and compare them with this snapshot (the board restarts once)")
         }
+        .padding(.bottom, 4)
     }
 
+    @State private var showTechnical = false
+
     private func metadata(_ s: SnapshotSidecar) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-            row("Taken", s.createdAt.formatted(date: .long, time: .shortened))
-            row("Folder", snapshot.group ?? "Unfiled")
-            row("Target", s.targetName)
-            row("MCU", [s.mcu, SupportMatrix.shared.family(id: s.mcuFamily)?.name].compactMap { $0 }.joined(separator: " · "))
-            row("Git hash", s.gitHash)
-            row("Build date", s.buildDate)
-            if let flash = s.flash {
-                row("Flash", "\(flash.regionName) @ \(hex(flash.startAddress)), \(ByteCountFormatter.string(fromByteCount: Int64(flash.size), countStyle: .binary))")
+        VStack(alignment: .leading, spacing: 14) {
+            CardHeader(title: "Overview", systemImage: "info.circle")
+            Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 12) {
+                GridRow {
+                    Fact(label: "Taken", value: s.createdAt.formatted(date: .long, time: .shortened))
+                    Fact(label: "MCU", value: s.mcu ?? SupportMatrix.shared.family(id: s.mcuFamily)?.name ?? "Unknown")
+                    Fact(label: "Size", value: snapshot.isFull ? snapshot.sizeText : "Settings only")
+                }
+                GridRow {
+                    Fact(label: "Target", value: s.targetName)
+                    Fact(label: "Git hash", value: s.gitHash, monospaced: true)
+                    Fact(label: "Firmware built", value: s.buildDate)
+                }
             }
-            if let backend = s.backend { row("Backend", backend.rawValue) }
-            if let bootloader = s.bootloader {
-                row("Bootloader", bootloader.usbID.description)
-                row("Memory layout", bootloader.memoryLayout, mono: true)
+            DisclosureGroup(isExpanded: $showTechnical) {
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                    if let flash = s.flash {
+                        row("Flash", "\(flash.regionName) @ \(hex(flash.startAddress)), \(ByteCountFormatter.string(fromByteCount: Int64(flash.size), countStyle: .binary))")
+                    }
+                    if let backend = s.backend { row("Backend", backend.rawValue) }
+                    if let bootloader = s.bootloader {
+                        row("Bootloader", bootloader.usbID.description)
+                        row("Memory layout", bootloader.memoryLayout, mono: true)
+                    }
+                    if let family = SupportMatrix.shared.family(id: s.mcuFamily) { row("MCU family", family.name) }
+                    if let sha = s.sha256 { row("SHA-256", sha, mono: true) }
+                    if let imported = s.importedFrom { row("Imported from", imported) }
+                    if let original = s.editedFrom { row("Edited from", original) }
+                    row("Files", snapshot.folder.path, mono: true)
+                }
+                .padding(.top, 8)
+                Button("Show in Finder", systemImage: "folder") { model.reveal([snapshot]) }
+                    .buttonStyle(.link)
+                    .padding(.top, 4)
+            } label: {
+                Text("Technical details").font(.callout.weight(.medium))
             }
-            if let sha = s.sha256 { row("SHA-256", sha, mono: true) }
-            row("Files", snapshot.folder.path, mono: true)
         }
-        .font(.callout)
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+        .card()
     }
 
     private func row(_ title: String, _ value: String, mono: Bool = false) -> some View {
         GridRow {
-            Text(title).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+            Text(title).foregroundStyle(Color.subtle).gridColumnAlignment(.trailing)
             Text(value.isEmpty ? "—" : value)
                 .font(mono ? .callout.monospaced() : .callout)
                 .textSelection(.enabled)
                 .lineLimit(mono ? 3 : 2)
         }
+        .font(.callout)
     }
 
     private var notesEditor: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Notes").font(.headline)
+        VStack(alignment: .leading, spacing: 10) {
+            CardHeader(title: "Notes", systemImage: "note.text")
             TextEditor(text: $notes)
                 .font(.body)
-                .frame(minHeight: 70, maxHeight: 140)
+                .frame(minHeight: 60, maxHeight: 140)
                 .scrollContentBackground(.hidden)
-                .padding(6)
-                .background(.quaternary.opacity(0.35), in: .rect(cornerRadius: 10))
+                .overlay(alignment: .topLeading) {
+                    if notes.isEmpty {
+                        Text("What did you change? How did it fly?")
+                            .foregroundStyle(Color.faint)
+                            .padding(.leading, 5)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .onChange(of: notes) { _, new in
                     debounceSave(new)
                 }
                 .accessibilityLabel("Notes")
         }
+        .card()
     }
 
     @State private var saveTask: Task<Void, Never>?
@@ -164,13 +202,15 @@ struct SnapshotDetailView: View {
     private var settingsTitle: String { snapshot.sidecar.settingsFile == .dump ? "dump all" : "diff all" }
 
     private var diffViewer: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(settingsTitle).font(.headline.monospaced())
+                Image(systemName: "terminal").foregroundStyle(Color.subtle)
+                Text("Settings").font(.headline)
+                Text(settingsTitle).font(.callout.monospaced()).foregroundStyle(Color.subtle)
                 if isEditing {
-                    Text("Editing").font(.caption.weight(.semibold)).foregroundStyle(.blue)
+                    Text("Editing").font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
                         .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(.blue.opacity(0.15), in: .capsule)
+                        .background(Color.accentColor.opacity(0.15), in: .capsule)
                 }
                 Spacer()
                 if isEditing {
@@ -210,21 +250,23 @@ struct SnapshotDetailView: View {
                     .padding(8)
                     .frame(minHeight: 420)
                     .background(.quaternary.opacity(0.35), in: .rect(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.blue.opacity(0.5)))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor.opacity(0.5)))
                 Text("You're editing a copy. The original backup stays exactly as it is.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Color.subtle)
             } else {
-                Text(highlightedDiff)
-                    .font(.system(.callout, design: .monospaced))
+                Text(CLIHighlighter.highlight(diff, search: diffSearch))
+                    .font(.system(size: 13, design: .monospaced))
+                    .lineSpacing(2)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(.quaternary.opacity(0.35), in: .rect(cornerRadius: 10))
+                    .padding(14)
+                    .background(Color(nsColor: .textBackgroundColor).opacity(0.6), in: .rect(cornerRadius: 10))
                 if !diffSearch.isEmpty {
-                    Text("\(matchCount) matching line(s)").font(.caption).foregroundStyle(.secondary)
+                    Text("\(matchCount) matching line(s)").font(.caption).foregroundStyle(Color.subtle)
                 }
             }
         }
+        .card()
     }
 
     private var matchCount: Int {
@@ -238,7 +280,7 @@ struct SnapshotDetailView: View {
             var attributed = AttributedString(String(line) + "\n")
             if line.hasPrefix("#") { attributed.foregroundColor = .secondary }
             if !diffSearch.isEmpty, line.localizedCaseInsensitiveContains(diffSearch) {
-                attributed.backgroundColor = .yellow.opacity(0.35)
+                attributed.backgroundColor = Color.accentColor.opacity(0.35)
             }
             result += attributed
         }
@@ -267,7 +309,7 @@ struct SaveEditedCopySheet: View {
             Text(snapshot.isFull
                  ? "A new Firmware + Settings backup is created with the same firmware image and your edited settings. The original stays unchanged."
                  : "A new Settings backup is created with your edited settings. The original stays unchanged.")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(Color.subtle)
                 .fixedSize(horizontal: false, vertical: true)
             Form {
                 TextField("Label", text: $label)
@@ -277,7 +319,7 @@ struct SaveEditedCopySheet: View {
                 LabeledContent("File name") {
                     Text(SnapshotNaming.baseName(date: Date(), variant: snapshot.sidecar.variant, version: snapshot.sidecar.version,
                                                  board: snapshot.sidecar.board, label: label))
-                        .font(.caption.monospaced()).foregroundStyle(.secondary)
+                        .font(.caption.monospaced()).foregroundStyle(Color.subtle)
                 }
             }
             .formStyle(.grouped)

@@ -26,7 +26,7 @@ struct ToolsOnboardingView: View {
 
             if missing.isEmpty {
                 Label("All flash tools are installed.", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Color.accentColor)
             } else {
                 toolsCard
             }
@@ -80,7 +80,7 @@ struct ToolsOnboardingView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular.tint(.orange.opacity(0.08)), in: .rect(cornerRadius: 14))
+        .glassEffect(.regular.tint(Color.accentColor.opacity(0.08)), in: .rect(cornerRadius: 14))
     }
 
     private var toolsCard: some View {
@@ -91,7 +91,7 @@ struct ToolsOnboardingView: View {
             }
             ForEach(missing, id: \.self) { tool in
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "circle.dashed").foregroundStyle(.orange)
+                    Image(systemName: "circle.dashed").foregroundStyle(Color.accentColor)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tool.rawValue).font(.callout.weight(.semibold).monospaced())
                         Text(tool.purpose).font(.caption).foregroundStyle(.secondary)
@@ -190,7 +190,7 @@ struct LogEntriesView: View {
                         .foregroundStyle(color(entry.category))
                         .frame(width: 72, alignment: .leading)
                     Text(entry.message)
-                        .foregroundStyle(entry.level >= .warning ? (entry.level == .error ? .red : .orange) : .primary)
+                        .foregroundStyle(entry.level >= .warning ? (entry.level == .error ? .red : Color.accentColor) : .primary)
                         .textSelection(.enabled)
                 }
                 .font(.system(.caption, design: .monospaced))
@@ -208,11 +208,8 @@ struct LogEntriesView: View {
 
     private func color(_ category: LogCategory) -> Color {
         switch category {
-        case .msp: .blue
-        case .cli: .teal
-        case .bootloader: .orange
-        case .tool: .purple
-        case .device: .green
+        case .bootloader: Color.accentColor
+        case .msp, .cli, .tool, .device: Color.neutralTint
         case .app: .secondary
         }
     }

@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		17F00CDB48EBD847FE043F66 /* OperationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 774B1E0DBF7A46BFB46E0AE8 /* OperationSheet.swift */; };
 		1AB9C2ACC56145CD5E9C56FF /* MenuBarContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91664EF5732BAA1393EEC895 /* MenuBarContent.swift */; };
+		1D14D70505C75F11525084BF /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3795CFDD7DC3231E9AFDC47F /* AboutView.swift */; };
 		24535D0A1AA4C427E36062B0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2145A6B53850BC5EE9B9CADE /* Assets.xcassets */; };
 		24F57D3E9D56A5E9AE09E16B /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E2271411B4F0D66BEC08881 /* AppModel.swift */; };
 		276C760D718C629E408E9C36 /* FCSnapshotApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79CFCA44D3305FEA5F50592D /* FCSnapshotApp.swift */; };
@@ -36,6 +37,7 @@
 		21A584874853DD864A90E2FA /* LibraryCheckSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryCheckSheet.swift; sourceTree = "<group>"; };
 		290AB3296D24893D91DA27F7 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		2E2271411B4F0D66BEC08881 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		3795CFDD7DC3231E9AFDC47F /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		3AA8AA9F0B36F5DE9BA5EF5E /* DeviceCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceCard.swift; sourceTree = "<group>"; };
 		50A80B4ED5EFD6D0F7462A51 /* FCKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FCKit; path = Packages/FCKit; sourceTree = SOURCE_ROOT; };
 		627B0A39F1BEA770EF1E14EF /* OnboardingAndPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingAndPanels.swift; sourceTree = "<group>"; };
@@ -123,6 +125,7 @@
 		F88E3B4825BB1BFDC8CA594E /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				3795CFDD7DC3231E9AFDC47F /* AboutView.swift */,
 				290AB3296D24893D91DA27F7 /* Components.swift */,
 				1F5A084C99326F6456BE13C8 /* ContentView.swift */,
 				3AA8AA9F0B36F5DE9BA5EF5E /* DeviceCard.swift */,
@@ -217,6 +220,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1D14D70505C75F11525084BF /* AboutView.swift in Sources */,
 				24F57D3E9D56A5E9AE09E16B /* AppModel.swift in Sources */,
 				347C7213493D09CE06BD8152 /* Components.swift in Sources */,
 				B40CC0FE2059356AA64FB2A3 /* ContentView.swift in Sources */,
@@ -257,7 +261,7 @@
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "FC Snapshot";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Rock FPV";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -287,7 +291,7 @@
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "FC Snapshot";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Rock FPV";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

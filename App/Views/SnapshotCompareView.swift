@@ -91,7 +91,7 @@ struct SnapshotCompareView: View {
                 if a.settingsFile != b.settingsFile {
                     InlineBanner(systemImage: "info.circle", title: "A diff compared with a dump",
                                  message: "One side is a `diff all` (changed settings only), the other a full `dump all`. Settings missing from the diff are at their defaults, so they show up as “only in” one side.",
-                                 tint: .orange)
+                                 tint: Color.accentColor)
                 }
                 controls
                 if !loaded {
@@ -112,10 +112,10 @@ struct SnapshotCompareView: View {
 
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
-            card(a, other: b, tint: .red, title: "A · \(a.title)")
-            Image(systemName: "arrow.right").font(.title2).foregroundStyle(.secondary).padding(.top, 40)
+            card(a, other: b, tint: Color.neutralTint, title: "A · \(a.title)")
+            Image(systemName: "arrow.right").font(.title2).foregroundStyle(Color.subtle).padding(.top, 40)
                 .accessibilityHidden(true)
-            card(b, other: a, tint: .green, title: "B · \(b.title)")
+            card(b, other: a, tint: Color.accentColor, title: "B · \(b.title)")
         }
     }
 
@@ -127,10 +127,10 @@ struct SnapshotCompareView: View {
                 ForEach(side.rows, id: \.0) { row in
                     let differs = !["Taken", "Label", "Folder", "Type"].contains(row.0) && otherRows[row.0] != row.1
                     GridRow {
-                        Text(row.0).foregroundStyle(.secondary)
+                        Text(row.0).foregroundStyle(Color.subtle)
                         Text(row.1)
                             .fontWeight(differs ? .semibold : .regular)
-                            .foregroundStyle(differs ? Color.orange : .primary)
+                            .foregroundStyle(differs ? Color.accentColor : .primary)
                             .lineLimit(1)
                             .textSelection(.enabled)
                     }
@@ -154,7 +154,7 @@ struct SnapshotCompareView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .frame(width: 180)
-            Text(summary).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            Text(summary).font(.callout).foregroundStyle(Color.subtle).lineLimit(1)
             Spacer()
             TextField("Search", text: $search)
                 .textFieldStyle(.roundedBorder)
@@ -214,7 +214,7 @@ struct SnapshotCompareView: View {
                                 Spacer().gridCellUnsizedAxes(.vertical)
                             }
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.subtle)
                             .padding(.vertical, 4)
                             ForEach(items) { change in
                                 Divider().gridCellUnsizedAxes(.horizontal)
@@ -224,7 +224,7 @@ struct SnapshotCompareView: View {
                                         .textSelection(.enabled)
                                         .frame(minWidth: 260, alignment: .leading)
                                     value(change.a, removed: change.kind == .onlyInA)
-                                    Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary)
+                                    Image(systemName: "arrow.right").font(.caption).foregroundStyle(Color.faint)
                                     value(change.b, added: change.kind == .onlyInB, changed: change.kind == .changed)
                                 }
                                 .padding(.vertical, 5)
@@ -244,10 +244,10 @@ struct SnapshotCompareView: View {
         Group {
             if let text {
                 Text(text.isEmpty ? "(set)" : text)
-                    .foregroundStyle(removed ? Color.red : added ? Color.green : changed ? Color.orange : .primary)
+                    .foregroundStyle(removed ? Color.red : added ? Color.accentColor : changed ? Color.accentColor : .primary)
                     .fontWeight(changed || added || removed ? .semibold : .regular)
             } else {
-                Text("—").foregroundStyle(.tertiary)
+                Text("—").foregroundStyle(Color.faint)
             }
         }
         .font(.system(.callout, design: .monospaced))
@@ -263,7 +263,7 @@ struct SnapshotCompareView: View {
                 HStack(spacing: 8) {
                     Text(line.kind == .added ? "+" : line.kind == .removed ? "−" : " ")
                         .frame(width: 12)
-                        .foregroundStyle(line.kind == .added ? .green : line.kind == .removed ? .red : .secondary)
+                        .foregroundStyle(line.kind == .added ? Color.accentColor : line.kind == .removed ? .red : .secondary)
                     Text(line.text)
                         .foregroundStyle(line.kind == .same ? .secondary : .primary)
                         .textSelection(.enabled)
@@ -272,7 +272,7 @@ struct SnapshotCompareView: View {
                 .font(.system(.callout, design: .monospaced))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 1)
-                .background(line.kind == .added ? Color.green.opacity(0.14) : line.kind == .removed ? Color.red.opacity(0.14) : .clear)
+                .background(line.kind == .added ? Color.accentColor.opacity(0.14) : line.kind == .removed ? Color.red.opacity(0.14) : .clear)
             }
         }
         .padding(.vertical, 8)

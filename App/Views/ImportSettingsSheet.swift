@@ -68,9 +68,9 @@ struct ImportSettingsSheet: View {
         let message = "The file has no “# version” header, so firmware, version and board have to be filled in by hand."
         if connected != nil {
             InlineBanner(systemImage: "questionmark.circle", title: "No version line found", message: message,
-                         tint: .orange, actionTitle: "Use Connected Board", action: { useConnectedBoard() })
+                         tint: Color.accentColor, actionTitle: "Use Connected Board", action: { useConnectedBoard() })
         } else {
-            InlineBanner(systemImage: "questionmark.circle", title: "No version line found", message: message, tint: .orange)
+            InlineBanner(systemImage: "questionmark.circle", title: "No version line found", message: message, tint: Color.accentColor)
         }
     }
 
