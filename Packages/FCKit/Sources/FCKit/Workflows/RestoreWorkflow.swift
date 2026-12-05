@@ -3,6 +3,19 @@ import Foundation
 public struct RestoreResult: Sendable {
     public var identity: FirmwareIdentity?
     public var matchesSnapshot: Bool
+    /// Firmware-only restore: lines of the kept settings the new firmware rejected.
+    public var rejectedSettings: [String] = []
+}
+
+/// The board's own settings, read before it entered DFU, to put back after a firmware-only restore.
+public struct KeptSettings: Sendable {
+    public var text: String
+    public var identity: FirmwareIdentity
+
+    public init(text: String, identity: FirmwareIdentity) {
+        self.text = text
+        self.identity = identity
+    }
 }
 
 /// A restore failed after writing started. Carries what the UI needs to offer Retry and a manual command.
@@ -23,8 +36,10 @@ public struct RestoreWorkflow: Sendable {
 
     /// - Parameter knownIdentity: what the app knew about the board before it entered DFU mode, so the
     ///   board name can still be checked when restoring from bootloader mode.
+    /// - Parameter keepSettings: firmware-only restore: after writing the image, these settings (the board's own,
+    ///   read before it entered DFU) are applied again instead of the settings in the image.
     public func run(snapshot: Snapshot, board: ConnectedBoard, askBeforeBootloader: Bool, knownIdentity: FirmwareIdentity? = nil,
-                    prompt: PromptHandler) async throws -> RestoreResult {
+                    keepSettings: KeptSettings? = nil, prompt: PromptHandler) async throws -> RestoreResult {
         let events = context.events
         let sidecar = snapshot.sidecar
         guard sidecar.kind == .full, let image = snapshot.imageURL, let expectedSHA = sidecar.sha256 else {
@@ -105,9 +120,17 @@ public struct RestoreWorkflow: Sendable {
             events(.finished(.checkCompatibility, "Same MCU, bootloader and flash layout"))
         }
 
+        if let keepSettings, keepSettings.identity.variant != sidecar.variant {
+            await context.tryExitBootloader(backend, target)
+            throw FCError(.incompatible, title: "The settings can't be kept",
+                          message: "The board's settings are for \(keepSettings.identity.variant.displayName), but the snapshot's firmware is \(sidecar.variant.displayName). Settings can't move between the two.",
+                          recovery: "Use Restore (firmware + settings) instead.")
+        }
+
         // 4. Confirm
         events(.started(.confirm))
-        guard await prompt(.confirmRestore(RestorePlan(snapshot: sidecar, board: state, report: report))) else {
+        guard await prompt(.confirmRestore(RestorePlan(snapshot: sidecar, board: state, report: report,
+                                                         keepsSettings: keepSettings != nil))) else {
             await context.tryExitBootloader(backend, target)
             throw FCError.cancelled
         }
@@ -146,13 +169,48 @@ public struct RestoreWorkflow: Sendable {
                 events(.warning("The board runs \(back.variant.rawValue) \(back.version), expected \(sidecar.variant.rawValue) \(sidecar.version)."))
                 events(.finished(.restartFirmware, "\(back.variant.rawValue) \(back.version) running"))
             }
-            return RestoreResult(identity: back, matchesSnapshot: matches)
+            guard let keepSettings else { return RestoreResult(identity: back, matchesSnapshot: matches) }
+            let rejected = try await applyKeptSettings(keepSettings, family: family)
+            return RestoreResult(identity: back, matchesSnapshot: matches, rejectedSettings: rejected)
+        } catch let failure as RestoreFailure {
+            throw failure
+        } catch let error as FCError where error.kind == .protocolError || error.kind == .portBusy {
+            throw RestoreFailure(
+                error: FCError(.protocolError, title: "The firmware is back, but the settings weren't applied",
+                               message: "The firmware was written, but putting the board's settings back failed: \(error.message)",
+                               recovery: "The board's settings from before are in the log. Restore a settings backup, or paste them in the Configurator CLI."),
+                boardInBootloader: false, manualCommand: nil)
         } catch {
             throw RestoreFailure(
                 error: FCError(.timeout, title: "The board didn't start",
                                message: "The flash was written and verified, but the firmware didn't show up over USB.",
                                recovery: "Unplug and replug the board. If it stays in bootloader mode, use Retry."),
                 boardInBootloader: false, manualCommand: manual)
+        }
+    }
+}
+
+extension RestoreWorkflow {
+    /// Puts the board's own settings back after the firmware image was written.
+    func applyKeptSettings(_ kept: KeptSettings, family: MCUFamily?) async throws -> [String] {
+        let events = context.events
+        events(.started(.applySettings))
+        context.log(.app, "Settings kept from before the firmware restore:\n\(kept.text)", level: .debug)
+        let port = try await context.waitForFirmwarePort(family: family)
+        let transport = try await context.openWithRetry(port)
+        let session = FirmwareSession(transport: transport, matrix: context.matrix, log: context.log)
+        do {
+            let rejected = try await session.cli.apply(lines: kept.text.components(separatedBy: .newlines)) {
+                events(.progress(.applySettings, $0))
+            }
+            try await session.cli.sendReboot("save")
+            await session.close()
+            events(.finished(.applySettings, rejected.isEmpty ? "All settings put back" : "\(rejected.count) line(s) rejected by this firmware"))
+            _ = try? await context.waitForFirmwarePort(family: family, previousPort: port.path)
+            return rejected
+        } catch {
+            await session.close()
+            throw error
         }
     }
 }
@@ -217,15 +275,29 @@ public struct BootloaderControl: Sendable {
 
     /// Reboots the running firmware into its bootloader and waits until the bootloader device appears.
     public func enter(port: SerialPortInfo) async throws -> USBDeviceInfo {
+        try await enter(port: port, keepSettings: false).device
+    }
+
+    /// Reboots into the bootloader. With `keepSettings`, the board's `diff all` is read first (the CLI's
+    /// bootloader command then does the reboot), so a firmware-only restore can put the settings back.
+    public func enter(port: SerialPortInfo, keepSettings: Bool) async throws -> (device: USBDeviceInfo, kept: KeptSettings?) {
         let events = context.events
         events(.started(.enterBootloader))
         let transport = try await context.openWithRetry(port, attempts: 1)
         let session = FirmwareSession(transport: transport, matrix: context.matrix, log: context.log)
         let before = Set(context.environment.devices.current().usbDevices.map(\.id))
         let family: MCUFamily?
+        var kept: KeptSettings?
         do {
             let identity = try await session.identify()
             family = context.family(for: identity, port: port)
+            if keepSettings {
+                if let settings = try? await session.captureSettings() {
+                    kept = KeptSettings(text: settings.diff, identity: identity)
+                } else {
+                    context.log(.app, "The board's settings couldn't be read before entering DFU", level: .warning)
+                }
+            }
             try await session.rebootToBootloader(family: family)
             await session.close()
         } catch {
@@ -237,7 +309,7 @@ public struct BootloaderControl: Sendable {
         let ids = Set(family?.bootloader.usbIDs ?? Array(context.matrix.allBootloaderIDs))
         let device = try await context.waitForBootloader(usbIDs: ids, before: before, family: family)
         events(.finished(.detectBootloader, "\(device.usbID) detected"))
-        return device
+        return (device, kept)
     }
 
     /// Starts the firmware from bootloader mode.

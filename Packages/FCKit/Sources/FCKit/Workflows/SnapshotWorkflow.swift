@@ -7,12 +7,16 @@ public struct SnapshotOptions: Sendable {
     /// What the app knew about the board before it entered DFU mode. Only used to name a
     /// flash-only snapshot when the firmware doesn't start afterwards.
     public var knownIdentity: FirmwareIdentity?
+    /// User folder to save into (nil = directly in the library).
+    public var group: String?
 
-    public init(label: String = "", notes: String = "", appVersion: String? = nil, knownIdentity: FirmwareIdentity? = nil) {
+    public init(label: String = "", notes: String = "", appVersion: String? = nil, knownIdentity: FirmwareIdentity? = nil,
+                group: String? = nil) {
         self.label = label
         self.notes = notes
         self.appVersion = appVersion
         self.knownIdentity = knownIdentity
+        self.group = group
     }
 }
 
@@ -187,7 +191,7 @@ public struct SnapshotWorkflow: Sendable {
             bootloader: target.map { BootloaderRecord(usbID: $0.usbID, memoryLayout: $0.memoryLayout, altSetting: $0.altSetting) },
             sha256: isFull ? sha : nil, label: options.label, notes: options.notes,
             settingsOnlyReason: isFull ? nil : reason, appVersion: options.appVersion)
-        let snapshot = try await store.save(SnapshotDraft(sidecar: sidecar, imageFile: image, diff: diff, dump: dump))
+        let snapshot = try await store.save(SnapshotDraft(sidecar: sidecar, imageFile: image, diff: diff, dump: dump), group: options.group)
         events(.finished(.save, snapshot.baseName))
         context.log(.app, "Saved snapshot \(snapshot.baseName)")
         return snapshot

@@ -26,6 +26,11 @@ public enum SnapshotNaming {
                  board: sidecar.board, label: sidecar.label, timeZone: timeZone)
     }
 
+    /// Whether a folder name follows the snapshot naming pattern (`YYYY-MM-DD_HHMM_…`).
+    public static func looksLikeSnapshotName(_ name: String) -> Bool {
+        name.wholeMatch(of: /\d{4}-\d{2}-\d{2}_\d{4}_.+/) != nil
+    }
+
     public static func fileName(_ base: String, _ type: FileType) -> String { "\(base).\(type.rawValue)" }
 
     /// Keeps letters, digits, `.` and `-`; spaces and other separators become `-`; no leading/trailing dashes.

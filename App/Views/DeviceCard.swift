@@ -191,6 +191,8 @@ struct DeviceCard: View {
                           restoreProblem: model.firmwareRestoreProblem,
                           restoreHelp: "Write the selected snapshot's firmware + settings to this board (⇧⌘R)")
 
+            firmwareOnlyButton
+
             Divider().padding(.vertical, 2)
 
             Button {
@@ -204,6 +206,32 @@ struct DeviceCard: View {
             .controlSize(.large)
             .disabled(!model.canExitDFU)
             .help("Start the firmware from bootloader mode (⌘D)")
+        }
+    }
+
+    /// "Restore Firmware Only": writes the firmware, keeps the board's own settings.
+    @ViewBuilder
+    private var firmwareOnlyButton: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                model.restoreFirmwareOnly()
+            } label: {
+                Label("Restore Firmware Only", systemImage: "cpu")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glass)
+            .disabled(!model.canRestoreFirmwareOnly)
+            .help(model.firmwareOnlyRestoreProblem
+                  ?? "Write the selected snapshot's firmware, then put this board's current settings back")
+            // The pair above already explains snapshot-level problems; only add the settings-specific reason.
+            if model.selectedSnapshot != nil, model.firmwareRestoreProblem == nil, let problem = model.firmwareOnlyRestoreProblem {
+                Label(problem, systemImage: "info.circle")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Keeps this board's current settings.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 

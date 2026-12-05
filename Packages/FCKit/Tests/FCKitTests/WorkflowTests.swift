@@ -271,6 +271,46 @@ struct WorkflowTests {
         #expect(!recorder.prompts.withLock { $0.contains { if case .overrideWarnings = $0 { true } else { false } } })
     }
 
+    @Test func firmwareOnlyRestoreKeepsTheBoardsSettings() async throws {
+        let rig = try Rig()
+        defer { rig.cleanup() }
+        _ = rig.plug("f405-btfl")
+        let snapshot = try await rig.fullSnapshot("f405-btfl")
+        try await rig.waitForMode("f405-btfl", .firmware)
+        // The pilot tunes the board after the backup.
+        rig.hub.addSetting("set p_roll = 77", to: "f405-btfl")
+
+        let control = BootloaderControl(environment: rig.environment, log: .silent, events: { _ in })
+        let entered = try await control.enter(port: rig.port("f405-btfl"), keepSettings: true)
+        let kept = try #require(entered.kept)
+        #expect(kept.text.contains("set p_roll = 77"))
+
+        let recorder = Recorder()
+        let restore = RestoreWorkflow(environment: rig.environment, log: .silent, events: recorder.handler)
+        let result = try await restore.run(snapshot: snapshot, board: rig.board("f405-btfl"), askBeforeBootloader: false,
+                                           knownIdentity: kept.identity, keepSettings: kept, prompt: recorder.prompt)
+        #expect(result.matchesSnapshot)
+        #expect(result.rejectedSettings.isEmpty)
+        #expect(recorder.finished(.applySettings))
+        // The kept settings were sent to the CLI again after the firmware was written.
+        #expect(rig.hub.settingsExtra(of: "f405-btfl").filter { $0 == "set p_roll = 77" }.count == 2)
+    }
+
+    @Test func firmwareOnlyRestoreRefusesOtherFirmwareType() async throws {
+        let rig = try Rig()
+        defer { rig.cleanup() }
+        _ = rig.plug("f405-btfl")
+        let snapshot = try await rig.fullSnapshot("f405-btfl")
+        rig.hub.reboot("f405-btfl", to: .bootloader)
+        try await rig.waitForMode("f405-btfl", .bootloader)
+        let inav = FirmwareIdentity(variant: .inav, version: "9.1.0", targetName: "SPEEDYBEEF405V4")
+        let restore = RestoreWorkflow(environment: rig.environment, log: .silent, events: { _ in })
+        await #expect {
+            try await restore.run(snapshot: snapshot, board: rig.board("f405-btfl"), askBeforeBootloader: false,
+                                  knownIdentity: inav, keepSettings: KeptSettings(text: "set a = 1", identity: inav), prompt: { _ in true })
+        } throws: { ($0 as? FCError)?.kind == .incompatible }
+    }
+
     @Test func restoreToDifferentFamilyIsBlockedBeforeReboot() async throws {
         let rig = try Rig()
         defer { rig.cleanup() }

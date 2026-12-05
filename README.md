@@ -10,6 +10,11 @@ A native macOS app that takes a **bit-exact snapshot of a flight controller's en
   | **Firmware + Settings** | — | Back Up: the whole flash image (`.bin`), firmware *and* settings bit-exact, plus `diff all` / `dump all` as text<br>Restore: writes the image, reads it back and verifies it |
 
   The device card shows only the actions that work in the current mode. Restore is disabled, with the reason shown, when the selected snapshot doesn't fit the connected board.
+- **Compare two snapshots**: select two (⌘-click) and the detail pane shows what differs. The *Settings* view lists changed values (A → B), settings only in one snapshot and features turned on or off, grouped by section (main, profile, rate profile) and searchable. The *Text* view is a line-by-line comparison.
+- **Edit settings into a new backup**: click the pencil above the `diff all` text to edit it. *Save as New Backup…* stores the edited settings as a new snapshot with its own label; the original is never changed. An edited Firmware + Settings backup keeps the same firmware image (which still contains the original settings), so after restoring its firmware the app offers *Apply Edited Settings* to put your edited settings on the board.
+- **Folders**: sort snapshots into your own folders such as *dev / test / prod* or *good / bad*. Create, rename and delete them in the sidebar, drag snapshots onto a folder or use *Move to Folder* in the right-click menu, and pick a folder when backing up or importing. Each folder is a real subfolder of the library, so the same grouping shows up in Finder and syncs. Deleting a folder keeps its snapshots: they move to *Unfiled*.
+- **Import existing settings files**: a `diff all` or `dump all` saved from the CLI before you used FC Snapshot becomes a settings snapshot (File ▸ Import Settings File…, ⌘I, or drop the file on the list). Firmware, version, board and git hash are read from the file's `# version` line, and you can fill them in by hand if it has none.
+- **Restore Firmware Only (keep settings)**: in DFU mode, writes a backup's firmware image and then puts the board's *current* settings back, e.g. to go back to an older firmware but keep today's tune. The app reads the board's settings when you press **Enter DFU Mode**, so this needs DFU mode entered through the app (not the BOOT button). Settings can't move between Betaflight and INAV; between versions, settings the firmware doesn't know are listed as rejected.
 - Boards whose flash can't be read (read-out protection, unsupported bootloader) get a settings snapshot, and the app says why.
 - Automatic bootloader (DFU) entry and exit, and a manual **Enter DFU / Exit DFU** button.
 - A snapshot library that is just files in a folder you choose (sync with iCloud Drive or Dropbox, or copy it to another Mac).
@@ -125,7 +130,7 @@ One folder per snapshot, all files sharing the same base name:
     2026-12-05_2058_BTFL_4.5.1_SPEEDYBEEF405V4_before-filter-test.json
 ```
 
-The `.json` sidecar records type, variant, version, git hash, build date, board/target, MCU and family, backend, flash start and size, bootloader USB ID and memory layout, SHA-256, label, notes and timestamp. Renaming a label renames the folder and all files. Loose `.json` sidecars dropped directly into the library folder are picked up too.
+The `.json` sidecar records type, variant, version, git hash, build date, board/target, MCU and family, backend, flash start and size, bootloader USB ID and memory layout, SHA-256, label, notes and timestamp. Renaming a label renames the folder and all files. Snapshots can also sit one level down in a user folder (`Library/good/<snapshot>/…`). Loose `.json` sidecars dropped into the library or a user folder are picked up too.
 
 ## Restore safety
 

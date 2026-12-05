@@ -30,14 +30,21 @@ enum LibrarySort: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// Sidebar folder filter: snapshots directly in the library, or in one user folder.
+enum GroupFilter: Hashable {
+    case unfiled
+    case named(String)
+}
+
 struct LibraryFilter: Equatable {
+    var group: GroupFilter?
     var variant: FirmwareVariant?
     var board: String?
     var mcu: String?
     var version: String?
     var kind: SnapshotKind?
 
-    var isActive: Bool { variant != nil || board != nil || mcu != nil || version != nil || kind != nil }
+    var isActive: Bool { group != nil || variant != nil || board != nil || mcu != nil || version != nil || kind != nil }
 }
 
 @MainActor @Observable
@@ -149,6 +156,8 @@ final class AppModel {
         Task {
             do {
                 snapshots = try await store.loadAll()
+                groups = (try? await store.loadGroups()) ?? []
+                if case .named(let name) = filter.group, !groups.contains(name) { filter.group = nil }
                 libraryError = nil
                 selection = selection.filter { id in snapshots.contains { $0.id == id } }
             } catch {
@@ -167,6 +176,11 @@ final class AppModel {
             if let m = filter.mcu, (s.mcu ?? "Unknown") != m { return false }
             if let v = filter.version, s.version != v { return false }
             if let k = filter.kind, s.kind != k { return false }
+            switch filter.group {
+            case .unfiled?: if snapshot.group != nil { return false }
+            case .named(let name)?: if snapshot.group != name { return false }
+            case nil: break
+            }
             guard !searchText.isEmpty else { return true }
             let haystack = [s.board, s.targetName, s.version, s.variant.rawValue, s.variant.displayName, s.mcu ?? "", s.label,
                             s.notes, s.gitHash, snapshot.baseName].joined(separator: " ")
@@ -182,6 +196,77 @@ final class AppModel {
 
     func distinct(_ key: (SnapshotSidecar) -> String) -> [String] {
         Array(Set(snapshots.map { key($0.sidecar) })).sorted()
+    }
+
+    /// User folders in the library ("dev", "good", …).
+    private(set) var groups: [String] = []
+
+    /// Where new backups and imports go by default: the folder selected in the sidebar.
+    var defaultGroupForNew: String? {
+        if case .named(let name) = filter.group { return name }
+        return nil
+    }
+
+    func createGroup(_ name: String) {
+        guard let store else { return }
+        Task {
+            do {
+                let created = try await store.createGroup(name)
+                reloadLibrary()
+                filter = LibraryFilter(group: .named(created))
+            } catch {
+                presentedError = FCError.wrap(error)
+            }
+        }
+    }
+
+    func renameGroup(_ old: String, to new: String) {
+        guard let store else { return }
+        Task {
+            do {
+                let renamed = try await store.renameGroup(old, to: new)
+                if filter.group == .named(old) { filter.group = .named(renamed) }
+                reloadLibrary()
+            } catch {
+                presentedError = FCError(.fileError, title: "Rename failed", message: FCError.wrap(error).message)
+            }
+        }
+    }
+
+    func deleteGroup(_ name: String) {
+        guard let store else { return }
+        Task {
+            do {
+                try await store.deleteGroup(name)
+                if filter.group == .named(name) { filter.group = nil }
+                reloadLibrary()
+            } catch {
+                presentedError = FCError(.fileError, title: "Folder not deleted", message: FCError.wrap(error).message)
+            }
+        }
+    }
+
+    /// Moves snapshots into a user folder (nil = back into the library).
+    func move(_ items: [Snapshot], to group: String?) {
+        guard let store, !items.isEmpty else { return }
+        Task {
+            var moved: [URL] = []
+            for snapshot in items {
+                do {
+                    moved.append(try await store.move(snapshot, to: group).id)
+                } catch {
+                    presentedError = FCError(.fileError, title: "Move failed", message: FCError.wrap(error).message)
+                }
+            }
+            reloadLibrary()
+            selection = Set(moved)
+        }
+    }
+
+    /// Snapshots dragged from the list arrive as their folder (or sidecar) URLs.
+    func snapshots(for urls: [URL]) -> [Snapshot] {
+        let wanted = Set(urls.map(\.standardizedFileURL))
+        return snapshots.filter { wanted.contains($0.folder.standardizedFileURL) || wanted.contains($0.id.standardizedFileURL) }
     }
 
     var selectedSnapshots: [Snapshot] { snapshots.filter { selection.contains($0.id) } }
@@ -236,6 +321,21 @@ final class AppModel {
         }
     }
 
+    /// Saves edited settings as a new backup; the original is never changed.
+    func saveEditedCopy(of snapshot: Snapshot, settingsText: String, label: String, notes: String) {
+        guard let store else { return }
+        Task {
+            do {
+                let copy = try await store.saveEditedCopy(of: snapshot, settingsText: settingsText, label: label, notes: notes)
+                reloadLibrary()
+                selection = [copy.id]
+                log.info("Saved edited settings as \(copy.baseName)")
+            } catch {
+                presentedError = FCError(.fileError, title: "Couldn't save the edited copy", message: FCError.wrap(error).message)
+            }
+        }
+    }
+
     func duplicate(_ snapshot: Snapshot) {
         guard let store else { return }
         Task {
@@ -270,12 +370,12 @@ final class AppModel {
 
     func exportDiff(_ snapshot: Snapshot) {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = snapshot.diffURL.lastPathComponent
+        panel.nameFieldStringValue = snapshot.settingsURL.lastPathComponent
         panel.allowedContentTypes = [.plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
-            try FileManager.default.copyItem(at: snapshot.diffURL, to: url)
+            try FileManager.default.copyItem(at: snapshot.settingsURL, to: url)
         } catch {
             presentedError = FCError(.fileError, title: "Export failed", message: error.localizedDescription)
         }
@@ -328,6 +428,7 @@ final class AppModel {
                 try? await Task.sleep(for: .seconds(3))
                 guard let self, !Task.isCancelled, self.boards.isEmpty else { return }
                 self.identityBeforeDFU = nil
+                self.keptSettings = nil
             }
         }
         if selectedBoardID == nil || !newBoards.contains(where: { $0.id == selectedBoardID }) {
@@ -374,8 +475,88 @@ final class AppModel {
                 status = .notResponding(FCError.wrap(error).message)
             }
             guard boards.contains(where: { $0.id == board.id }) else { return }
+            if case .ready = status {
+                // Running firmware again: what was saved before DFU may be out of date now.
+                identityBeforeDFU = nil
+                keptSettings = nil
+            }
             withAnimation(.snappy) { boardStatus[board.id] = status }
         }
+    }
+
+    // MARK: - Import existing settings files
+
+    var pendingImport: PendingImport?
+
+    func chooseSettingsFileToImport() {
+        guard store != nil else {
+            presentedError = FCError(.fileError, title: "No library folder", message: "Choose a library folder first.")
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.plainText, .text, .data]
+        panel.prompt = "Import"
+        panel.message = "Choose a diff all or dump all file saved from the Betaflight or INAV CLI."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        prepareImport(url)
+    }
+
+    /// Reads a settings file and opens the import sheet (also used for drag and drop).
+    func prepareImport(_ url: URL) {
+        guard store != nil else { return }
+        guard let data = try? Data(contentsOf: url),
+              let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1),
+              text.contains("set ") || text.contains("# version") || text.contains("feature ") else {
+            presentedError = FCError(.fileError, title: "Not a settings file",
+                                     message: "\(url.lastPathComponent) doesn't look like a diff or dump from the Betaflight or INAV CLI.")
+            return
+        }
+        let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
+        pendingImport = PendingImport(fileName: url.lastPathComponent, fileDate: date, parsed: SettingsFileParser.parse(text))
+    }
+
+    func importSettings(_ pending: PendingImport, variant: FirmwareVariant, version: String, board: String, mcu: String,
+                        date: Date, label: String, notes: String, group: String?) {
+        guard let store else { return }
+        let parsed = pending.parsed
+        let board = board.trimmingCharacters(in: .whitespaces)
+        let mcuName = mcu.trimmingCharacters(in: .whitespaces).isEmpty ? nil : mcu.trimmingCharacters(in: .whitespaces)
+        let identity = FirmwareIdentity(
+            variant: variant, version: version.trimmingCharacters(in: .whitespaces),
+            boardIdentifier: parsed.boardIdentifier ?? "",
+            targetName: variant == .inav ? board : (parsed.targetName ?? board),
+            boardName: variant == .inav ? "" : board,
+            buildDate: parsed.buildDate ?? "", gitHash: parsed.gitHash ?? "", mcuName: mcuName)
+        var sidecar = SnapshotSidecar(
+            kind: .settingsOnly, createdAt: date, identity: identity, mcu: mcuName,
+            mcuFamily: matrix.family(forMCU: mcuName)?.id, backend: nil, flash: nil, bootloader: nil, sha256: nil,
+            label: label, notes: notes, settingsOnlyReason: "Imported from \(pending.fileName).", appVersion: appVersion)
+        sidecar.importedFrom = pending.fileName
+        Task {
+            do {
+                let snapshot = try await store.importSettings(text: parsed.text, kind: parsed.kind, sidecar: sidecar, group: group)
+                reloadLibrary()
+                selection = [snapshot.id]
+                log.info("Imported \(pending.fileName) as \(snapshot.baseName)")
+            } catch {
+                presentedError = FCError(.fileError, title: "Import failed", message: FCError.wrap(error).message)
+            }
+        }
+    }
+
+    // MARK: - Simulation
+
+    /// Connects a simulated board. Only one is connected at a time, so any other is unplugged first.
+    func connectSimulatedBoard(_ profile: SimulatedBoardProfile, inBootloader: Bool = false) {
+        for plugged in simulationHub.pluggedProfiles { simulationHub.unplug(plugged.id) }
+        simulationHub.plug(profile, mode: inBootloader ? .bootloader : .firmware)
+    }
+
+    func disconnectSimulatedBoard() {
+        for plugged in simulationHub.pluggedProfiles { simulationHub.unplug(plugged.id) }
     }
 
     // MARK: - Tools
@@ -432,6 +613,8 @@ final class AppModel {
     /// What the app knew about the board before the app rebooted it into DFU. Names a flash-only backup and
     /// lets a firmware restore check the board name. Cleared when the board is unplugged.
     private(set) var identityBeforeDFU: FirmwareIdentity?
+    /// The board's own settings, read when the app put it into DFU (for "Restore Firmware Only").
+    private(set) var keptSettings: KeptSettings?
 
     private var selectedIdentity: FirmwareIdentity? {
         guard case .firmware = selectedBoard else { return nil }
@@ -495,6 +678,7 @@ final class AppModel {
         let op = makeOperation(kind: .snapshot, steps: full ? WorkflowStep.fullSnapshotSteps : WorkflowStep.settingsSnapshotSteps,
                                startImmediately: false)
         op.isFullSnapshot = full
+        op.group = defaultGroupForNew
         operation = op
     }
 
@@ -503,7 +687,8 @@ final class AppModel {
         if op.isFullSnapshot && missingToolForSelectedBoard != nil { return }
         op.phase = .running
         let workflow = SnapshotWorkflow(environment: environment, store: store, matrix: matrix, log: log.activityLog, events: op.eventHandler())
-        let options = SnapshotOptions(label: op.label, notes: op.notes, appVersion: appVersion, knownIdentity: identityBeforeDFU)
+        let options = SnapshotOptions(label: op.label, notes: op.notes, appVersion: appVersion, knownIdentity: identityBeforeDFU,
+                                      group: op.group)
         op.task = Task {
             do {
                 let snapshot: Snapshot
@@ -530,12 +715,45 @@ final class AppModel {
         enterDFU()
     }
 
+    /// After restoring the firmware of an edited copy: apply its edited settings text.
+    func applyEditedSettings(after op: OperationModel) {
+        guard let snapshot = op.snapshot else { return }
+        dismissOperation()
+        selection = [snapshot.id]
+        restoreSettings()
+    }
+
     func restoreSettings() {
         guard canRestoreSettings, let snapshot = selectedSnapshot, case .firmware(let port, _) = selectedBoard else { return }
         let op = makeOperation(kind: .applySettings, steps: WorkflowStep.settingsRestoreSteps)
         op.snapshot = snapshot
         operation = op
         runSettingsRestore(op, snapshot: snapshot, port: port)
+    }
+
+    /// Why "Restore Firmware Only" isn't possible for the selected snapshot (nil = it is).
+    var firmwareOnlyRestoreProblem: String? {
+        if let problem = firmwareRestoreProblem { return problem }
+        guard let kept = keptSettings else {
+            return "Keeping the board's settings needs them read first: exit DFU, then use Enter DFU Mode in this app."
+        }
+        if let snapshot = selectedSnapshot, snapshot.sidecar.variant != kept.identity.variant {
+            return "The board's settings are for \(kept.identity.variant.displayName); this firmware is \(snapshot.sidecar.variant.displayName)."
+        }
+        return nil
+    }
+
+    var canRestoreFirmwareOnly: Bool { !isBusy && firmwareOnlyRestoreProblem == nil }
+
+    /// Writes the snapshot's firmware, then puts the board's own settings (read before DFU) back.
+    func restoreFirmwareOnly() {
+        guard canRestoreFirmwareOnly, let snapshot = selectedSnapshot, let board = selectedBoard, let kept = keptSettings else { return }
+        guard ensureTool(for: board) else { return }
+        let op = makeOperation(kind: .restore, steps: WorkflowStep.firmwareOnlyRestoreSteps)
+        op.snapshot = snapshot
+        op.keepsSettings = true
+        operation = op
+        runRestore(op, snapshot: snapshot, board: board, keep: kept)
     }
 
     func restoreFirmware() {
@@ -547,7 +765,7 @@ final class AppModel {
         runRestore(op, snapshot: snapshot, board: board)
     }
 
-    private func runRestore(_ op: OperationModel, snapshot: Snapshot, board: ConnectedBoard) {
+    private func runRestore(_ op: OperationModel, snapshot: Snapshot, board: ConnectedBoard, keep: KeptSettings? = nil) {
         let workflow = RestoreWorkflow(environment: environment, matrix: matrix, log: log.activityLog, events: op.eventHandler())
         let prompt = op.promptHandler()
         let ask = askBeforeDFU
@@ -555,9 +773,18 @@ final class AppModel {
         op.task = Task {
             do {
                 let result = try await workflow.run(snapshot: snapshot, board: board, askBeforeBootloader: ask,
-                                                    knownIdentity: known, prompt: prompt)
+                                                    knownIdentity: known, keepSettings: keep, prompt: prompt)
                 if result.matchesSnapshot {
-                    op.succeed("The board runs \(snapshot.sidecar.variant.rawValue) \(snapshot.sidecar.version) from the snapshot again.")
+                    if keep != nil {
+                        op.rejectedSettings = result.rejectedSettings
+                        op.succeed(result.rejectedSettings.isEmpty
+                                   ? "Firmware \(snapshot.sidecar.variant.rawValue) \(snapshot.sidecar.version) restored, and the board's own settings were put back."
+                                   : "Firmware \(snapshot.sidecar.variant.rawValue) \(snapshot.sidecar.version) restored and the board's settings put back; \(result.rejectedSettings.count) line(s) were rejected by this firmware version.")
+                    } else if snapshot.sidecar.editedFrom != nil {
+                        op.succeed("Firmware written: \(snapshot.sidecar.variant.rawValue) \(snapshot.sidecar.version) runs again. This backup has edited settings — click “Apply Edited Settings” to put them on the board.")
+                    } else {
+                        op.succeed("The board runs \(snapshot.sidecar.variant.rawValue) \(snapshot.sidecar.version) from the snapshot again.")
+                    }
                 } else {
                     op.fail(FCError(.verificationFailed, title: "Unexpected firmware after restore",
                                     message: "The flash was verified, but the board reports \(result.identity.map { "\($0.variant.rawValue) \($0.version)" } ?? "nothing") instead of \(snapshot.sidecar.variant.rawValue) \(snapshot.sidecar.version)."))
@@ -587,7 +814,7 @@ final class AppModel {
     private func runSettingsRestore(_ op: OperationModel, snapshot: Snapshot, port: SerialPortInfo) {
         let workflow = SettingsRestoreWorkflow(environment: environment, matrix: matrix, log: log.activityLog, events: op.eventHandler())
         let prompt = op.promptHandler()
-        let diff = (try? String(contentsOf: snapshot.diffURL, encoding: .utf8)) ?? ""
+        let diff = (try? String(contentsOf: snapshot.settingsURL, encoding: .utf8)) ?? ""
         op.task = Task {
             do {
                 let rejected = try await workflow.run(diff: diff, sidecar: snapshot.sidecar, port: port, prompt: prompt)
@@ -613,9 +840,10 @@ final class AppModel {
                 return
             }
             do {
-                let device = try await control.enter(port: port)
+                let (device, kept) = try await control.enter(port: port, keepSettings: true)
                 identityBeforeDFU = knownIdentity
-                op.succeed("Bootloader \(device.usbID) is ready. Back up or restore firmware + settings now, or flash with other tools.")
+                keptSettings = kept
+                op.succeed("Bootloader \(device.usbID) is ready. Back up or restore firmware now, or flash with other tools.")
             } catch {
                 op.fail(FCError.wrap(error))
             }

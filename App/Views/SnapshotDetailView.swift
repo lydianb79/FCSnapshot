@@ -8,12 +8,23 @@ struct SnapshotDetailView: View {
     @State private var diff = ""
     @State private var diffSearch = ""
     @State private var renaming = false
+    @State private var isEditing = false
+    @State private var editedText = ""
+    @State private var savingEdit = false
+    @State private var confirmDiscard = false
 
     var body: some View {
         let s = snapshot.sidecar
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 header(s)
+                if let original = s.editedFrom {
+                    InlineBanner(systemImage: "pencil.circle.fill", title: "Edited copy",
+                                 message: s.kind == .full
+                                    ? "Settings edited from \(original). The firmware image still holds the original settings: after restoring the firmware, apply the edited settings (the app offers this)."
+                                    : "Settings edited from \(original). The original is unchanged.",
+                                 tint: .blue)
+                }
                 if let reason = s.settingsOnlyReason, s.kind == .settingsOnly {
                     InlineBanner(systemImage: "info.circle.fill", title: "Settings snapshot", message: reason, tint: .purple)
                 }
@@ -26,11 +37,23 @@ struct SnapshotDetailView: View {
         }
         .task(id: snapshot.id) {
             notes = snapshot.sidecar.notes
-            diff = await Task.detached { [url = snapshot.diffURL] in
+            diff = await Task.detached { [url = snapshot.settingsURL] in
                 (try? String(contentsOf: url, encoding: .utf8)) ?? ""
             }.value
         }
         .onDisappear { model.updateNotes(snapshot, notes: notes) }
+        .sheet(isPresented: $savingEdit) {
+            SaveEditedCopySheet(snapshot: snapshot) { label, notes in
+                model.saveEditedCopy(of: snapshot, settingsText: editedText, label: label, notes: notes)
+                isEditing = false
+                savingEdit = false
+            }
+        }
+        .confirmationDialog("Discard your changes?", isPresented: $confirmDiscard) {
+            Button("Discard Changes", role: .destructive) { isEditing = false }
+        } message: {
+            Text("The edited settings haven't been saved. The original stays as it is either way.")
+        }
         .sheet(isPresented: $renaming) {
             RenameSheet(snapshot: snapshot) { label in
                 model.rename(snapshot, label: label)
@@ -65,6 +88,7 @@ struct SnapshotDetailView: View {
     private func metadata(_ s: SnapshotSidecar) -> some View {
         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
             row("Taken", s.createdAt.formatted(date: .long, time: .shortened))
+            row("Folder", snapshot.group ?? "Unfiled")
             row("Target", s.targetName)
             row("MCU", [s.mcu, SupportMatrix.shared.family(id: s.mcuFamily)?.name].compactMap { $0 }.joined(separator: " · "))
             row("Git hash", s.gitHash)
@@ -123,31 +147,68 @@ struct SnapshotDetailView: View {
         }
     }
 
+    private var settingsTitle: String { snapshot.sidecar.settingsFile == .dump ? "dump all" : "diff all" }
+
     private var diffViewer: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("diff all").font(.headline.monospaced())
-                Spacer()
-                TextField("Search diff", text: $diffSearch)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 220)
-                Button("Copy", systemImage: "doc.on.doc") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(diff, forType: .string)
+                Text(settingsTitle).font(.headline.monospaced())
+                if isEditing {
+                    Text("Editing").font(.caption.weight(.semibold)).foregroundStyle(.blue)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(.blue.opacity(0.15), in: .capsule)
                 }
-                .help("Copy diff all")
-                Button("Export…", systemImage: "square.and.arrow.up") { model.exportDiff(snapshot) }
-                    .help("Export diff all as text")
+                Spacer()
+                if isEditing {
+                    Button("Cancel") {
+                        if editedText != diff { confirmDiscard = true } else { isEditing = false }
+                    }
+                    Button("Save as New Backup…") { savingEdit = true }
+                        .buttonStyle(.glassProminent)
+                        .disabled(editedText == diff)
+                        .help("Saves the edited settings as a new backup. The original stays unchanged.")
+                } else {
+                    TextField("Search \(settingsTitle)", text: $diffSearch)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 220)
+                    Group {
+                        Button("Edit", systemImage: "pencil") {
+                            editedText = diff
+                            isEditing = true
+                        }
+                        .help("Edit the settings. Saving creates a new backup; this one stays unchanged.")
+                        Button("Copy", systemImage: "doc.on.doc") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(diff, forType: .string)
+                        }
+                        .help("Copy \(settingsTitle)")
+                        Button("Export…", systemImage: "square.and.arrow.up") { model.exportDiff(snapshot) }
+                            .help("Export \(settingsTitle) as text")
+                    }
+                    .labelStyle(.iconOnly)
+                }
             }
-            .labelStyle(.iconOnly)
-            Text(highlightedDiff)
-                .font(.system(.callout, design: .monospaced))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(.quaternary.opacity(0.35), in: .rect(cornerRadius: 10))
-            if !diffSearch.isEmpty {
-                Text("\(matchCount) matching line(s)").font(.caption).foregroundStyle(.secondary)
+            if isEditing {
+                TextEditor(text: $editedText)
+                    .font(.system(.callout, design: .monospaced))
+                    .autocorrectionDisabled()
+                    .scrollContentBackground(.hidden)
+                    .padding(8)
+                    .frame(minHeight: 420)
+                    .background(.quaternary.opacity(0.35), in: .rect(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.blue.opacity(0.5)))
+                Text("You're editing a copy. The original backup stays exactly as it is.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text(highlightedDiff)
+                    .font(.system(.callout, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(.quaternary.opacity(0.35), in: .rect(cornerRadius: 10))
+                if !diffSearch.isEmpty {
+                    Text("\(matchCount) matching line(s)").font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -168,5 +229,54 @@ struct SnapshotDetailView: View {
             result += attributed
         }
         return result
+    }
+}
+
+/// Name the new backup made from edited settings.
+struct SaveEditedCopySheet: View {
+    let snapshot: Snapshot
+    let onSave: (String, String) -> Void
+    @State private var label: String
+    @State private var notes = ""
+    @Environment(\.dismiss) private var dismiss
+
+    init(snapshot: Snapshot, onSave: @escaping (String, String) -> Void) {
+        self.snapshot = snapshot
+        self.onSave = onSave
+        let base = snapshot.sidecar.label
+        _label = State(initialValue: base.isEmpty ? "edited" : "\(base) edited")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Save as New Backup").font(.title3.weight(.semibold))
+            Text(snapshot.isFull
+                 ? "A new Firmware + Settings backup is created with the same firmware image and your edited settings. The original stays unchanged."
+                 : "A new Settings backup is created with your edited settings. The original stays unchanged.")
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Form {
+                TextField("Label", text: $label)
+                TextField("Notes", text: $notes, prompt: Text("Optional, e.g. what you changed"), axis: .vertical)
+                    .lineLimit(2...4)
+                LabeledContent("Folder") { Text(snapshot.group ?? "Unfiled") }
+                LabeledContent("File name") {
+                    Text(SnapshotNaming.baseName(date: Date(), variant: snapshot.sidecar.variant, version: snapshot.sidecar.version,
+                                                 board: snapshot.sidecar.board, label: label))
+                        .font(.caption.monospaced()).foregroundStyle(.secondary)
+                }
+            }
+            .formStyle(.grouped)
+            .frame(height: 220)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save") { onSave(label, notes) }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.glassProminent)
+            }
+        }
+        .padding(20)
+        .frame(width: 540)
     }
 }

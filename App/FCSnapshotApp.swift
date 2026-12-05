@@ -38,7 +38,13 @@ struct AppCommands: Commands {
             Button("Restore Firmware + Settings") { model.restoreFirmware() }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(!model.canRestoreFirmware)
+            Button("Restore Firmware Only (Keep Settings)") { model.restoreFirmwareOnly() }
+                .keyboardShortcut("r", modifiers: [.command, .option, .shift])
+                .disabled(!model.canRestoreFirmwareOnly)
             Divider()
+            Button("Import Settings File…") { model.chooseSettingsFileToImport() }
+                .keyboardShortcut("i")
+                .disabled(model.libraryURL == nil)
             Button("Choose Library Folder…") { model.chooseLibraryFolder() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
         }
@@ -61,18 +67,15 @@ struct AppCommands: Commands {
             if model.simulationEnabled {
                 Menu("Connect Simulated Board") {
                     ForEach(SimulatedBoardProfile.all) { profile in
-                        Button(profile.displayName) { model.simulationHub.plug(profile) }
+                        Button(profile.displayName) { model.connectSimulatedBoard(profile) }
                     }
                     Divider()
                     ForEach(SimulatedBoardProfile.all) { profile in
-                        Button("\(profile.displayName) — in bootloader") { model.simulationHub.plug(profile, mode: .bootloader) }
+                        Button("\(profile.displayName) — in bootloader") { model.connectSimulatedBoard(profile, inBootloader: true) }
                     }
                 }
-                Menu("Disconnect Simulated Board") {
-                    ForEach(model.simulationHub.pluggedProfiles) { profile in
-                        Button(profile.displayName) { model.simulationHub.unplug(profile.id) }
-                    }
-                }
+                Button("Disconnect Simulated Board") { model.disconnectSimulatedBoard() }
+                    .disabled(model.boards.isEmpty)
             }
             Toggle("Simulation Mode", isOn: Binding(get: { model.simulationEnabled }, set: { model.simulationEnabled = $0 }))
         }

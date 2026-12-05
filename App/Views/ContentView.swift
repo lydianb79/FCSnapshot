@@ -31,9 +31,12 @@ struct ContentView: View {
         }
         .animation(.snappy, value: model.showLog)
         .frame(minWidth: 1100, minHeight: 680)
-        .background(FullScreenOnLaunch())
+        .background(MaximizeOnLaunch())
         .sheet(item: Binding(get: { model.operation.flatMap { $0.kind.isCompact ? nil : $0 } }, set: { _ in })) { op in
             OperationSheet(operation: op)
+        }
+        .sheet(item: $model.pendingImport) { pending in
+            ImportSettingsSheet(pending: pending)
         }
         .sheet(isPresented: $model.showToolsOnboarding) {
             ToolsOnboardingView()
@@ -62,12 +65,15 @@ struct ContentView: View {
         if let snapshot = model.selectedSnapshot {
             SnapshotDetailView(snapshot: snapshot)
                 .id(snapshot.id)
+        } else if model.selectedSnapshots.count == 2 {
+            SnapshotCompareView(first: model.selectedSnapshots[0], second: model.selectedSnapshots[1])
+                .id(model.selection)
         } else if model.selection.count > 1 {
             ContentUnavailableView("\(model.selection.count) Snapshots Selected", systemImage: "square.stack.3d.up",
-                                   description: Text("Drag them to Finder, show them in Finder, or press ⌫ to move them to the Trash."))
+                                   description: Text("Select exactly two snapshots to compare them. You can also drag them to Finder or a folder, or press ⌫ to move them to the Trash."))
         } else {
             ContentUnavailableView("No Snapshot Selected", systemImage: "sidebar.squares.right",
-                                   description: Text("Select a snapshot to see its details and settings."))
+                                   description: Text("Select a snapshot to see its details and settings. Select two (⌘-click) to compare them."))
         }
     }
 
@@ -111,16 +117,14 @@ struct IdentifiedError: Identifiable {
     var id: String { error.title + error.message }
 }
 
-/// Puts the main window into macOS full screen when the app starts.
-private struct FullScreenOnLaunch: NSViewRepresentable {
+/// Maximizes the main window to the screen's visible area (not full screen) when the app starts.
+private struct MaximizeOnLaunch: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
         DispatchQueue.main.async {
-            guard let window = view.window else { return }
-            window.collectionBehavior.insert(.fullScreenPrimary)
-            if !window.styleMask.contains(.fullScreen) {
-                window.toggleFullScreen(nil)
-            }
+            guard let window = view.window, let screen = window.screen ?? NSScreen.main else { return }
+            if window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+            window.setFrame(screen.visibleFrame, display: true, animate: false)
         }
         return view
     }

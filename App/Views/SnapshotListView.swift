@@ -31,15 +31,30 @@ struct SnapshotListView: View {
                 ContentUnavailableView {
                     Label("No Snapshots Yet", systemImage: "camera.aperture")
                 } description: {
-                    Text(model.selectedBoard == nil
-                         ? "Connect a flight controller, then click Back Up on the device card."
-                         : "Click Back Up on the device card. Settings are backed up while the firmware runs; firmware + settings in DFU mode.")
+                    Text((model.selectedBoard == nil
+                          ? "Connect a flight controller, then click Back Up on the device card."
+                          : "Click Back Up on the device card. Settings are backed up while the firmware runs; firmware + settings in DFU mode.")
+                         + "\n\nAlready have a diff or dump file? Drop it here or choose File ▸ Import Settings File… (⌘I).")
                 }
+            } else if model.filteredSnapshots.isEmpty, model.searchText.isEmpty, case .named(let name)? = model.filter.group {
+                ContentUnavailableView {
+                    Label("“\(name)” is empty", systemImage: "folder")
+                } description: {
+                    Text("Drag snapshots onto the folder in the sidebar, or choose it as the folder when you back up or import.")
+                }
+            } else if model.filteredSnapshots.isEmpty, model.searchText.isEmpty {
+                ContentUnavailableView("No Matching Snapshots", systemImage: "line.3.horizontal.decrease.circle",
+                                       description: Text("No snapshot matches the selected filters. Click All Snapshots to see everything."))
             } else if model.filteredSnapshots.isEmpty {
                 ContentUnavailableView.search(text: model.searchText)
             } else {
                 list
             }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let url = urls.first, model.libraryURL != nil else { return false }
+            model.prepareImport(url)
+            return true
         }
         .navigationTitle("Snapshots")
         .navigationSubtitle(model.libraryURL?.lastPathComponent ?? "")
@@ -78,11 +93,16 @@ struct SnapshotListView: View {
         }
         .toolbar {
             ToolbarItem {
-                Picker("Sort", selection: $model.sort) {
-                    ForEach(LibrarySort.allCases) { Text($0.rawValue).tag($0) }
+                Menu {
+                    Picker("Sort By", selection: $model.sort) {
+                        ForEach(LibrarySort.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Label("Sort", systemImage: "arrow.up.arrow.down")
                 }
-                .pickerStyle(.menu)
-                .help("Sort snapshots")
+                .menuIndicator(.hidden)
+                .help("Sort snapshots (by \(model.sort.rawValue.lowercased()))")
             }
         }
         .animation(.snappy, value: model.filteredSnapshots.map(\.id))
@@ -109,9 +129,31 @@ struct SnapshotListView: View {
                 model.restoreFirmware()
             }
             .disabled(!restorable)
+            Button("Restore Firmware Only (Keep Settings)…", systemImage: "cpu") {
+                model.selection = [snapshot.id]
+                model.restoreFirmwareOnly()
+            }
+            .disabled(!restorable || model.keptSettings == nil)
             Divider()
         case nil:
             EmptyView()
+        }
+        if targets.count == 2 {
+            Button("Compare", systemImage: "arrow.left.arrow.right") { model.selection = Set(targets.map(\.id)) }
+        } else {
+            Button("Compare With…", systemImage: "arrow.left.arrow.right") {}
+                .disabled(true)
+                .help("Select two snapshots (⌘-click) to compare them")
+        }
+        Divider()
+        Menu("Move to Folder", systemImage: "folder") {
+            Button("Unfiled") { model.move(targets, to: nil) }
+                .disabled(targets.allSatisfy { $0.group == nil })
+            if !model.groups.isEmpty { Divider() }
+            ForEach(model.groups, id: \.self) { name in
+                Button(name) { model.move(targets, to: name) }
+                    .disabled(targets.allSatisfy { $0.group == name })
+            }
         }
         Button("Rename Label…", systemImage: "pencil") { renaming = snapshot }
         Button("Duplicate", systemImage: "plus.square.on.square") { model.duplicate(snapshot) }
@@ -138,6 +180,11 @@ struct SnapshotRow: View {
                     VariantBadge(variant: s.variant, compact: true).fixedSize()
                     Text(s.version).font(.body.weight(.semibold).monospacedDigit()).fixedSize()
                     Text(s.board).font(.body).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                    if s.editedFrom != nil {
+                        Image(systemName: "pencil.circle").foregroundStyle(.blue)
+                            .help("Edited copy of \(s.editedFrom ?? "")")
+                            .accessibilityLabel("Edited copy")
+                    }
                 }
                 if !s.label.isEmpty {
                     Text(s.label).font(.callout).foregroundStyle(.secondary).lineLimit(1)

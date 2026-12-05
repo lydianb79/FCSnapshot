@@ -74,6 +74,12 @@ public struct SnapshotSidecar: Codable, Sendable, Hashable {
     /// Why this is a settings-only snapshot, in plain language.
     public var settingsOnlyReason: String?
     public var appVersion: String?
+    /// Original file name when the snapshot was imported from an existing diff/dump.
+    public var importedFrom: String?
+    /// Which file holds the settings to restore. Nil means the `diff all` file.
+    public var settingsFile: SettingsFileKind?
+    /// Base name of the snapshot this one was edited from. The original is never changed.
+    public var editedFrom: String?
 
     public init(kind: SnapshotKind, createdAt: Date, identity: FirmwareIdentity, mcu: String?, mcuFamily: String?,
                 backend: BackendKind?, flash: FlashRecord?, bootloader: BootloaderRecord?, sha256: String?,

@@ -27,7 +27,7 @@ struct PromptView: View {
 
             case .confirmRestore(let plan):
                 RestoreComparisonView(plan: plan)
-                buttons(confirm: "Write Firmware + Settings", role: .destructive)
+                buttons(confirm: plan.keepsSettings ? "Write Firmware" : "Write Firmware + Settings", role: .destructive)
 
             case .confirmApplySettings(let diff, let warnings):
                 Label("Restore these settings?", systemImage: "slider.horizontal.3").font(.title2.weight(.semibold))
@@ -72,8 +72,11 @@ struct RestoreComparisonView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("Restore firmware + settings?", systemImage: "memorychip").font(.title2.weight(.semibold))
-            Text("The whole flash will be replaced. Everything on the board now — firmware and settings — is overwritten.")
+            Label(plan.keepsSettings ? "Restore firmware only?" : "Restore firmware + settings?", systemImage: "memorychip")
+                .font(.title2.weight(.semibold))
+            Text(plan.keepsSettings
+                 ? "The snapshot's firmware is written, then the board's current settings (saved when it entered DFU) are put back."
+                 : "The whole flash will be replaced. Everything on the board now — firmware and settings — is overwritten.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .top, spacing: 12) {

@@ -72,7 +72,7 @@ struct OperationSheet: View {
     private var title: String {
         switch operation.kind {
         case .snapshot: operation.isFullSnapshot ? "Back Up Firmware + Settings" : "Back Up Settings"
-        case .restore: "Restore Firmware + Settings"
+        case .restore: operation.keepsSettings ? "Restore Firmware Only" : "Restore Firmware + Settings"
         case .applySettings: "Restore Settings"
         default: operation.kind.title
         }
@@ -122,6 +122,10 @@ struct OperationSheet: View {
                     }
                 }
             }
+            Picker("Folder", selection: $operation.group) {
+                Text("Unfiled").tag(String?.none)
+                ForEach(model.groups, id: \.self) { Text($0).tag(Optional($0)) }
+            }
             TextField("Label", text: $operation.label, prompt: Text("e.g. before-filter-test"))
             TextField("Notes", text: $operation.notes, prompt: Text("Optional"), axis: .vertical)
                 .lineLimit(3...6)
@@ -141,7 +145,7 @@ struct OperationSheet: View {
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
-        .frame(height: operation.isFullSnapshot && model.missingToolForSelectedBoard != nil ? 400 : 330)
+        .frame(height: operation.isFullSnapshot && model.missingToolForSelectedBoard != nil ? 440 : 370)
     }
 
     private var stepList: some View {
@@ -202,11 +206,27 @@ struct OperationSheet: View {
                 if let snapshot = operation.resultSnapshot {
                     Button("Show in Finder") { model.reveal([snapshot]) }
                 }
-                Button("Done") { model.dismissOperation() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.glassProminent)
+                if offersEditedSettings {
+                    Button("Later") { model.dismissOperation() }
+                    Button("Apply Edited Settings") { model.applyEditedSettings(after: operation) }
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(.glassProminent)
+                        .disabled(!model.canRestoreSettings)
+                        .help(model.canRestoreSettings ? "Restore this backup's edited settings onto the board"
+                                                       : "Waiting for the board to start…")
+                } else {
+                    Button("Done") { model.dismissOperation() }
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(.glassProminent)
+                }
             }
         }
+    }
+
+    /// A firmware restore of an edited copy finished: its edited settings still need applying.
+    private var offersEditedSettings: Bool {
+        guard operation.kind == .restore, case .succeeded = operation.phase, let snapshot = operation.snapshot else { return false }
+        return snapshot.sidecar.editedFrom != nil && !operation.keepsSettings
     }
 
     private func requestCancel() {

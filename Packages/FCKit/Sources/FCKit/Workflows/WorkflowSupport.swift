@@ -66,6 +66,8 @@ public enum WorkflowStep: String, Sendable, CaseIterable, Identifiable, Hashable
     public static let restoreSteps: [WorkflowStep] = [.verifyImage, .identify, .enterBootloader, .detectBootloader, .checkCompatibility, .confirm, .writeFlash, .verifyFlash, .restartFirmware]
     /// Restore firmware + settings, starting in DFU mode.
     public static let firmwareRestoreSteps: [WorkflowStep] = [.verifyImage, .detectBootloader, .checkCompatibility, .confirm, .writeFlash, .verifyFlash, .restartFirmware]
+    /// Restore the firmware only: write the image, then put the board's own settings back.
+    public static let firmwareOnlyRestoreSteps: [WorkflowStep] = [.verifyImage, .detectBootloader, .checkCompatibility, .confirm, .writeFlash, .verifyFlash, .restartFirmware, .applySettings]
     public static let settingsRestoreSteps: [WorkflowStep] = [.identify, .checkCompatibility, .confirm, .applySettings, .restartFirmware]
 }
 
@@ -88,6 +90,8 @@ public struct RestorePlan: Sendable {
     public var snapshot: SnapshotSidecar
     public var board: BoardState
     public var report: CompatibilityReport
+    /// Firmware-only restore: the board's own settings are put back afterwards.
+    public var keepsSettings: Bool = false
 }
 
 public enum WorkflowPrompt: Sendable {

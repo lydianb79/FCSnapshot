@@ -291,3 +291,295 @@ struct StoreTests {
         #expect(loaded.map(\.sidecar.label) == ["loose"])
     }
 }
+
+@Suite("Importing existing settings files")
+struct SettingsImportTests {
+    static let betaflightDiff = """
+    # diff all
+
+    # version
+    # Betaflight / STM32F405 (S405) 4.5.1 Oct  1 2024 / 12:34:56 (77d01ba) MSP API: 1.46
+    # config rev: 8f0b3f4
+
+    # start the command batch
+    batch start
+
+    board_name SPEEDYBEEF405V4
+    manufacturer_id SPBE
+
+    # master
+    set gyro_lpf1_static_hz = 250
+    """
+
+    static let inavDiff = """
+    # diff all
+
+    # version
+    # INAV/MATEKF722SE 7.1.2 Jun  1 2024 / 12:00:00 (1a2b3c4d)
+    # GCC-10.3.1 20210824 (release)
+
+    set nav_rth_altitude = 3000
+    """
+
+    @Test func readsBetaflightDiff() {
+        let parsed = SettingsFileParser.parse(Self.betaflightDiff)
+        #expect(parsed.kind == .diff)
+        #expect(parsed.variant == .betaflight)
+        #expect(parsed.version == "4.5.1")
+        #expect(parsed.targetName == "STM32F405")
+        #expect(parsed.boardName == "SPEEDYBEEF405V4")
+        #expect(parsed.board == "SPEEDYBEEF405V4")
+        #expect(parsed.boardIdentifier == "S405")
+        #expect(parsed.gitHash == "77d01ba")
+        #expect(parsed.mcu == "STM32F405")
+    }
+
+    @Test func readsINAVDiff() {
+        let parsed = SettingsFileParser.parse(Self.inavDiff)
+        #expect(parsed.variant == .inav)
+        #expect(parsed.version == "7.1.2")
+        #expect(parsed.board == "MATEKF722SE")
+        #expect(parsed.gitHash == "1a2b3c4d")
+        #expect(parsed.mcu == nil)
+    }
+
+    @Test func readsBoardNameFromVersionComment() {
+        let text = "# dump all\r\n# Betaflight / STM32F7X2 (S7X2) 4.4.3 May  1 2024 / 10:00:00 (abc1234) MSP API: 1.45\r\n# board: manufacturer_id: SPBE, board_name: SPEEDYBEEF7V3\r\nset a = 1\r\n"
+        let parsed = SettingsFileParser.parse(text)
+        #expect(parsed.kind == .dump)
+        #expect(parsed.boardName == "SPEEDYBEEF7V3")
+        #expect(!parsed.text.contains("\r"))
+    }
+
+    @Test func fileWithoutHeader() {
+        let parsed = SettingsFileParser.parse("set p_pitch = 52\nset i_pitch = 88\n")
+        #expect(parsed.kind == .diff)
+        #expect(parsed.variant == nil)
+        #expect(parsed.version == nil)
+        #expect(parsed.board == nil)
+        let big = (0..<500).map { "set p\($0) = 1" }.joined(separator: "\n")
+        #expect(SettingsFileParser.parse(big).kind == .dump)
+    }
+
+    @Test func importStoresTheFileAndRestoresFromIt() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "fcsnapshot-import-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SnapshotStore(root: dir, timeZone: utc)
+
+        var sidecar = sampleSidecar(kind: .settingsOnly, label: "old tune")
+        sidecar.importedFrom = "my-quad.txt"
+        let dumpText = "# dump all\nset a = 1\n"
+        let snapshot = try await store.importSettings(text: dumpText, kind: .dump, sidecar: sidecar)
+
+        #expect(snapshot.sidecar.settingsFile == .dump)
+        #expect(snapshot.sidecar.importedFrom == "my-quad.txt")
+        #expect(snapshot.settingsURL == snapshot.dumpURL)
+        #expect(try String(contentsOf: snapshot.dumpURL, encoding: .utf8) == dumpText)
+        #expect(try String(contentsOf: snapshot.diffURL, encoding: .utf8).contains("Not available"))
+        #expect(snapshot.imageURL == nil)
+        let reloaded = try await store.loadAll()
+        #expect(reloaded.first?.sidecar.settingsFile == .dump)
+    }
+}
+
+@Suite("User folders in the library")
+struct GroupTests {
+    func makeStore() throws -> (SnapshotStore, URL) {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "fcsnapshot-groups-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return (SnapshotStore(root: dir, timeZone: utc), dir)
+    }
+
+    func draft(label: String = "x") throws -> SnapshotDraft {
+        let image = FileManager.default.temporaryDirectory.appending(path: "img-\(UUID().uuidString).bin")
+        try Data([1, 2, 3]).write(to: image)
+        return SnapshotDraft(sidecar: sampleSidecar(label: label), imageFile: image, diff: "# diff\n", dump: "# dump\n")
+    }
+
+    @Test func createSaveAndLoad() async throws {
+        let (store, dir) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try await store.createGroup("good")
+        try await store.createGroup("empty")
+        let saved = try await store.save(try draft(), group: "good")
+        #expect(saved.group == "good")
+        #expect(saved.folder.deletingLastPathComponent().lastPathComponent == "good")
+        let unfiled = try await store.save(try draft(label: "y"))
+        #expect(unfiled.group == nil)
+        #expect(try await store.loadGroups() == ["empty", "good"])
+        let all = try await store.loadAll()
+        #expect(all.count == 2)
+        #expect(all.first { $0.sidecar.label == "x" }?.group == "good")
+    }
+
+    @Test func moveBetweenFoldersAndBack() async throws {
+        let (store, dir) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try await store.createGroup("dev")
+        let snapshot = try await store.save(try draft())
+        let moved = try await store.move(snapshot, to: "dev")
+        #expect(moved.group == "dev")
+        #expect(FileManager.default.fileExists(atPath: moved.url(.image).path))
+        #expect(!FileManager.default.fileExists(atPath: snapshot.folder.path))
+        let back = try await store.move(moved, to: nil)
+        #expect(back.group == nil)
+        #expect(try await store.loadAll().first?.group == nil)
+    }
+
+    @Test func renameAndDeleteFolderKeepSnapshots() async throws {
+        let (store, dir) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try await store.createGroup("test")
+        _ = try await store.save(try draft(), group: "test")
+        let newName = try await store.renameGroup("test", to: "prod/2")
+        #expect(newName == "prod-2")
+        #expect(try await store.loadAll().first?.group == "prod-2")
+        try await store.deleteGroup("prod-2")
+        #expect(try await store.loadGroups().isEmpty)
+        let all = try await store.loadAll()
+        #expect(all.count == 1)
+        #expect(all.first?.group == nil)
+    }
+
+    @Test func labelRenameAndDuplicateStayInFolder() async throws {
+        let (store, dir) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let saved = try await store.save(try draft(), group: "bad")
+        let renamed = try await store.rename(saved, label: "crashy")
+        #expect(renamed.group == "bad")
+        #expect(renamed.folder.deletingLastPathComponent().lastPathComponent == "bad")
+        let copy = try await store.duplicate(renamed)
+        #expect(copy.group == "bad")
+        #expect(try await store.loadAll().allSatisfy { $0.group == "bad" })
+    }
+
+    @Test func duplicateFolderNamesAreRejected() async throws {
+        let (store, dir) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try await store.createGroup("good")
+        await #expect(throws: FCError.self) { try await store.createGroup("good") }
+        await #expect(throws: FCError.self) { try await store.createGroup("  ") }
+        #expect(SnapshotStore.sanitizeGroupName(" ..hidden/x:y ") == "hidden-x-y")
+    }
+}
+
+@Suite("Comparing two snapshots' settings")
+struct ComparisonTests {
+    static let a = """
+    # diff all
+    # version
+    batch start
+    board_name SPEEDYBEEF405V4
+    feature GPS
+    feature -AIRMODE
+    serial 1 64 115200 57600 0 115200
+    resource MOTOR 1 B06
+    set gyro_lpf1_static_hz = 250
+    set motor_pwm_protocol = DSHOT600
+
+    profile 0
+    set p_pitch = 52
+    set d_pitch = 44
+
+    rateprofile 1
+    set roll_rc_rate = 100
+    batch end
+    save
+    """
+
+    static let b = """
+    # diff all
+    batch start
+    board_name SPEEDYBEEF405V4
+    feature GPS
+    feature AIRMODE
+    serial 1 64 115200 57600 0 230400
+    resource MOTOR 1 B07
+    set motor_pwm_protocol = DSHOT600
+    set gyro_lpf1_static_hz = 200
+
+    profile 0
+    set p_pitch = 60
+    set i_pitch = 90
+
+    rateprofile 1
+    set roll_rc_rate = 100
+    save
+    """
+
+    @Test func findsChangedAddedAndRemovedSettings() {
+        let changes = SettingsComparison.compare(Self.a, Self.b)
+        func change(_ section: String, _ name: String) -> SettingChange? { changes.first { $0.section == section && $0.name == name } }
+        #expect(change("main", "gyro_lpf1_static_hz") == SettingChange(section: "main", name: "gyro_lpf1_static_hz", a: "250", b: "200", kind: .changed))
+        #expect(change("main", "feature AIRMODE")?.a == "off")
+        #expect(change("main", "feature AIRMODE")?.b == "on")
+        #expect(change("main", "serial 1")?.kind == .changed)
+        #expect(change("main", "resource MOTOR 1")?.b == "B07")
+        #expect(change("profile 0", "p_pitch")?.kind == .changed)
+        #expect(change("profile 0", "d_pitch")?.kind == .onlyInA)
+        #expect(change("profile 0", "i_pitch")?.kind == .onlyInB)
+        // Unchanged (also when the order differs) and comment/batch lines don't show up.
+        #expect(change("main", "motor_pwm_protocol") == nil)
+        #expect(change("rateprofile 1", "roll_rc_rate") == nil)
+        #expect(change("main", "board_name") == nil)
+        #expect(changes.count == 7)
+    }
+
+    @Test func identicalTextsHaveNoDifferences() {
+        #expect(SettingsComparison.compare(Self.a, Self.a).isEmpty)
+    }
+
+    @Test func textDiffMarksLines() {
+        let lines = SettingsComparison.textDiff("a\nb\nc\n", "a\nc\nd\n")
+        #expect(lines.map(\.kind) == [.same, .removed, .same, .added])
+        #expect(lines.map(\.text) == ["a", "b", "c", "d"])
+    }
+}
+
+@Suite("Editing settings into a new snapshot")
+struct EditedCopyTests {
+    @Test func editedCopyLeavesOriginalUntouched() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "fcsnapshot-edit-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SnapshotStore(root: dir, timeZone: utc)
+        let image = FileManager.default.temporaryDirectory.appending(path: "img-\(UUID().uuidString).bin")
+        try Data([9, 8, 7]).write(to: image)
+        let original = try await store.save(SnapshotDraft(sidecar: sampleSidecar(label: "base"), imageFile: image,
+                                                          diff: "set p_pitch = 52\n", dump: "# dump\n"), group: "good")
+        let originalDiff = try Data(contentsOf: original.diffURL)
+        let originalJSON = try Data(contentsOf: original.sidecarURL)
+
+        let copy = try await store.saveEditedCopy(of: original, settingsText: "set p_pitch = 60\n", label: "softer pids",
+                                                  notes: "less P", date: makeDate("2026-12-06T10:00:00Z"))
+
+        // Original unchanged.
+        #expect(try Data(contentsOf: original.diffURL) == originalDiff)
+        #expect(try Data(contentsOf: original.sidecarURL) == originalJSON)
+        // Copy: new files, same folder, same firmware image, edited text.
+        #expect(copy.id != original.id)
+        #expect(copy.group == "good")
+        #expect(copy.sidecar.editedFrom == original.baseName)
+        #expect(copy.sidecar.label == "softer pids")
+        #expect(copy.sidecar.kind == .full)
+        #expect(copy.baseName.hasSuffix("_softer-pids"))
+        #expect(try String(contentsOf: copy.diffURL, encoding: .utf8) == "set p_pitch = 60\n")
+        #expect(try Data(contentsOf: try #require(copy.imageURL)) == Data([9, 8, 7]))
+        #expect(FileManager.default.fileExists(atPath: try #require(original.imageURL).path))
+        #expect(try await store.loadAll().count == 2)
+    }
+
+    @Test func editedDumpReplacesTheDump() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "fcsnapshot-edit-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SnapshotStore(root: dir, timeZone: utc)
+        let imported = try await store.importSettings(text: "# dump all\nset a = 1\n", kind: .dump,
+                                                      sidecar: sampleSidecar(kind: .settingsOnly, label: "old"))
+        let copy = try await store.saveEditedCopy(of: imported, settingsText: "# dump all\nset a = 2\n", label: "new", notes: "")
+        #expect(copy.settingsURL == copy.dumpURL)
+        #expect(try String(contentsOf: copy.dumpURL, encoding: .utf8).contains("set a = 2"))
+        #expect(try String(contentsOf: imported.dumpURL, encoding: .utf8).contains("set a = 1"))
+    }
+}
