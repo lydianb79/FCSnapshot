@@ -1,0 +1,599 @@
+import AppKit
+import FCKit
+import Observation
+import SwiftUI
+
+/// Status of a connected board, shown on the device card.
+enum BoardStatus: Equatable {
+    case identifying
+    case ready(FirmwareIdentity, MCUFamily?)
+    case busy(FCError)
+    case notResponding(String)
+    case bootloader(BackendKind?, [MCUFamily])
+
+    var identity: FirmwareIdentity? {
+        if case .ready(let identity, _) = self { return identity }
+        return nil
+    }
+
+    var family: MCUFamily? {
+        switch self {
+        case .ready(_, let family): family
+        case .bootloader(_, let families): families.count == 1 ? families.first : nil
+        default: nil
+        }
+    }
+}
+
+enum LibrarySort: String, CaseIterable, Identifiable {
+    case date = "Date", version = "Version", board = "Board"
+    var id: String { rawValue }
+}
+
+struct LibraryFilter: Equatable {
+    var variant: FirmwareVariant?
+    var board: String?
+    var mcu: String?
+    var version: String?
+    var kind: SnapshotKind?
+
+    var isActive: Bool { variant != nil || board != nil || mcu != nil || version != nil || kind != nil }
+}
+
+@MainActor @Observable
+final class AppModel {
+    let log = LogStore()
+    let matrix = SupportMatrix.shared
+
+    // MARK: Preferences
+
+    var askBeforeDFU: Bool { didSet { UserDefaults.standard.set(askBeforeDFU, forKey: "askBeforeDFU") } }
+    var toolDirectory: URL? {
+        didSet {
+            UserDefaults.standard.set(toolDirectory?.path, forKey: "toolDirectory")
+            refreshTools()
+        }
+    }
+    var simulationEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(simulationEnabled, forKey: "simulationEnabled")
+            startMonitoring()
+        }
+    }
+    var showLog: Bool { didSet { UserDefaults.standard.set(showLog, forKey: "showLog") } }
+
+    // MARK: Library
+
+    private(set) var libraryURL: URL?
+    private(set) var snapshots: [Snapshot] = []
+    private(set) var store: SnapshotStore?
+    private var watcher: FolderWatcher?
+    var selection: Set<URL> = []
+    var searchText = ""
+    /// Incremented by ⌘F to focus the search field.
+    var searchFocusRequest = 0
+    var filter = LibraryFilter()
+    var sort: LibrarySort = .date
+    var libraryError: FCError?
+
+    // MARK: Devices
+
+    let simulationHub = SimulationHub()
+    private(set) var environment: any HardwareEnvironment
+    private(set) var boards: [ConnectedBoard] = []
+    private(set) var boardStatus: [String: BoardStatus] = [:]
+    var selectedBoardID: String?
+    private var monitorTask: Task<Void, Never>?
+    private let realDevices: IOKitDeviceSource
+
+    // MARK: Tools & operations
+
+    private(set) var toolPaths: [ExternalTool: URL] = [:]
+    /// Homebrew's `brew`, if installed (Apple silicon or Intel location).
+    private(set) var homebrewURL: URL?
+    var showToolsOnboarding = false
+    var operation: OperationModel?
+    var presentedError: FCError?
+
+    var appVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).map { "FC Snapshot \($0)" } ?? "FC Snapshot"
+    }
+
+    init() {
+        let defaults = UserDefaults.standard
+        askBeforeDFU = defaults.object(forKey: "askBeforeDFU") as? Bool ?? false
+        toolDirectory = defaults.string(forKey: "toolDirectory").map { URL(filePath: $0) }
+        simulationEnabled = defaults.bool(forKey: "simulationEnabled")
+        showLog = defaults.bool(forKey: "showLog")
+        realDevices = IOKitDeviceSource(log: log.activityLog)
+        environment = RealHardwareEnvironment(devices: realDevices, tools: ToolLocator())
+        refreshTools()
+        if let url = LibraryLocation.resolve() { openLibrary(url) }
+        startMonitoring()
+        log.info("\(appVersion) started")
+    }
+
+    // MARK: - Library
+
+    func chooseLibraryFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Use Folder"
+        panel.message = "Choose a folder for your flight controller snapshots. You can sync it with iCloud Drive or Dropbox."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try LibraryLocation.store(url)
+        } catch {
+            presentedError = FCError(.fileError, title: "Can't use this folder", message: error.localizedDescription)
+            return
+        }
+        openLibrary(url)
+    }
+
+    func openLibrary(_ url: URL) {
+        watcher?.stop()
+        libraryURL = url
+        store = SnapshotStore(root: url)
+        watcher = FolderWatcher(url: url) { [weak self] in self?.reloadLibrary() }
+        selection = []
+        reloadLibrary()
+        log.info("Library: \(url.path)")
+    }
+
+    func reloadLibrary() {
+        guard let store else { return }
+        Task {
+            do {
+                snapshots = try await store.loadAll()
+                libraryError = nil
+                selection = selection.filter { id in snapshots.contains { $0.id == id } }
+            } catch {
+                libraryError = FCError(.fileError, title: "The library folder can't be read",
+                                       message: error.localizedDescription,
+                                       recovery: "Check that the folder (or its volume) is available, or choose another folder.")
+            }
+        }
+    }
+
+    var filteredSnapshots: [Snapshot] {
+        var result = snapshots.filter { snapshot in
+            let s = snapshot.sidecar
+            if let v = filter.variant, s.variant != v { return false }
+            if let b = filter.board, s.board != b { return false }
+            if let m = filter.mcu, (s.mcu ?? "Unknown") != m { return false }
+            if let v = filter.version, s.version != v { return false }
+            if let k = filter.kind, s.kind != k { return false }
+            guard !searchText.isEmpty else { return true }
+            let haystack = [s.board, s.targetName, s.version, s.variant.rawValue, s.variant.displayName, s.mcu ?? "", s.label,
+                            s.notes, s.gitHash, snapshot.baseName].joined(separator: " ")
+            return searchText.split(separator: " ").allSatisfy { haystack.localizedCaseInsensitiveContains($0) }
+        }
+        switch sort {
+        case .date: result.sort { $0.sidecar.createdAt > $1.sidecar.createdAt }
+        case .version: result.sort { $0.sidecar.version.compare($1.sidecar.version, options: .numeric) == .orderedDescending }
+        case .board: result.sort { ($0.sidecar.board, $1.sidecar.createdAt) < ($1.sidecar.board, $0.sidecar.createdAt) }
+        }
+        return result
+    }
+
+    func distinct(_ key: (SnapshotSidecar) -> String) -> [String] {
+        Array(Set(snapshots.map { key($0.sidecar) })).sorted()
+    }
+
+    var selectedSnapshots: [Snapshot] { snapshots.filter { selection.contains($0.id) } }
+    var selectedSnapshot: Snapshot? { selectedSnapshots.count == 1 ? selectedSnapshots.first : nil }
+
+    func match(for snapshot: Snapshot) -> BoardMatch {
+        guard let status = selectedBoardStatus else { return .unknown }
+        switch status {
+        case .ready(let identity, let family):
+            return RestoreCompatibility.match(snapshot: snapshot.sidecar, identity: identity, family: family)
+        case .bootloader(_, let families):
+            guard let id = snapshot.sidecar.mcuFamily else { return .unknown }
+            return families.contains { $0.id == id } ? .compatible : .incompatible("Different bootloader")
+        default:
+            return .unknown
+        }
+    }
+
+    // MARK: Library actions
+
+    func rename(_ snapshot: Snapshot, label: String) {
+        guard let store else { return }
+        Task {
+            do {
+                let renamed = try await store.rename(snapshot, label: label)
+                selection = [renamed.id]
+                reloadLibrary()
+            } catch {
+                presentedError = FCError(.fileError, title: "Rename failed", message: error.localizedDescription)
+            }
+        }
+    }
+
+    func updateNotes(_ snapshot: Snapshot, notes: String) {
+        guard let store, notes != snapshot.sidecar.notes else { return }
+        Task {
+            do {
+                _ = try await store.updateNotes(snapshot, notes: notes)
+                reloadLibrary()
+            } catch {
+                presentedError = FCError(.fileError, title: "Notes not saved", message: error.localizedDescription)
+            }
+        }
+    }
+
+    func duplicate(_ snapshot: Snapshot) {
+        guard let store else { return }
+        Task {
+            do {
+                let copy = try await store.duplicate(snapshot)
+                reloadLibrary()
+                selection = [copy.id]
+            } catch {
+                presentedError = FCError(.fileError, title: "Duplicate failed", message: error.localizedDescription)
+            }
+        }
+    }
+
+    func trash(_ snapshots: [Snapshot]) {
+        guard let store else { return }
+        Task {
+            for snapshot in snapshots {
+                do {
+                    try await store.trash(snapshot)
+                } catch {
+                    presentedError = FCError(.fileError, title: "Couldn't move to Trash", message: error.localizedDescription)
+                }
+            }
+            selection = []
+            reloadLibrary()
+        }
+    }
+
+    func reveal(_ snapshots: [Snapshot]) {
+        NSWorkspace.shared.activateFileViewerSelecting(snapshots.map(\.folder))
+    }
+
+    func exportDiff(_ snapshot: Snapshot) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = snapshot.diffURL.lastPathComponent
+        panel.allowedContentTypes = [.plainText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            try FileManager.default.copyItem(at: snapshot.diffURL, to: url)
+        } catch {
+            presentedError = FCError(.fileError, title: "Export failed", message: error.localizedDescription)
+        }
+    }
+
+    // MARK: - Devices
+
+    func startMonitoring() {
+        monitorTask?.cancel()
+        boards = []
+        boardStatus = [:]
+        selectedBoardID = nil
+        if simulationEnabled {
+            environment = SimulatedHardwareEnvironment(hub: simulationHub)
+            log.info("Simulation mode on: real USB devices are hidden")
+        } else {
+            environment = RealHardwareEnvironment(devices: realDevices, tools: ToolLocator(customDirectory: toolDirectory))
+        }
+        let source = environment.devices
+        monitorTask = Task { [weak self] in
+            for await snapshot in source.snapshots() {
+                guard let self, !Task.isCancelled else { return }
+                self.updateBoards(DeviceClassifier.boards(in: snapshot, matrix: self.matrix))
+            }
+        }
+    }
+
+    private func updateBoards(_ newBoards: [ConnectedBoard]) {
+        let oldIDs = Set(boards.map(\.id))
+        withAnimation(.snappy) {
+            boards = newBoards
+            boardStatus = boardStatus.filter { key, _ in newBoards.contains { $0.id == key } }
+        }
+        for board in newBoards where !oldIDs.contains(board.id) {
+            log.info("Connected: \(describe(board))", .device)
+            switch board {
+            case .firmware:
+                identify(board)
+            case .bootloader(_, let backend, let candidates):
+                boardStatus[board.id] = .bootloader(backend, candidates.compactMap { matrix.family(id: $0) })
+            }
+        }
+        for id in oldIDs where !newBoards.contains(where: { $0.id == id }) {
+            log.info("Disconnected: \(id)", .device)
+        }
+        if selectedBoardID == nil || !newBoards.contains(where: { $0.id == selectedBoardID }) {
+            withAnimation(.snappy) { selectedBoardID = newBoards.first?.id }
+        }
+    }
+
+    private func describe(_ board: ConnectedBoard) -> String {
+        switch board {
+        case .firmware(let port, _): "\(port.path) (\(port.usb?.usbID.description ?? "?"))"
+        case .bootloader(let device, _, _): "bootloader \(device.usbID)"
+        }
+    }
+
+    var selectedBoard: ConnectedBoard? { boards.first { $0.id == selectedBoardID } }
+    var selectedBoardStatus: BoardStatus? { selectedBoardID.flatMap { boardStatus[$0] } }
+
+    /// Reads the identity of a running board for the device card (port opened briefly, then closed).
+    func identify(_ board: ConnectedBoard) {
+        guard case .firmware(let port, _) = board else { return }
+        if let operation, !operation.isFinished { return }  // the workflow owns the port
+        boardStatus[board.id] = .identifying
+        let environment = self.environment
+        let log = self.log.activityLog
+        let matrix = self.matrix
+        Task {
+            // Let the firmware finish booting after enumeration.
+            try? await Task.sleep(for: .milliseconds(600) * environment.timeScale)
+            let status: BoardStatus
+            do {
+                let transport = try await environment.openSerial(port, log: log)
+                let session = FirmwareSession(transport: transport, matrix: matrix, log: log)
+                defer { Task { await session.close() } }
+                let identity = try await session.identify()
+                var family = matrix.family(for: identity)
+                if family == nil, let usb = port.usb {
+                    let candidates = matrix.families(forNormalMode: usb.usbID)
+                    if candidates.count == 1 { family = candidates.first }
+                }
+                status = .ready(identity, family)
+            } catch let error as FCError where error.kind == .portBusy {
+                status = .busy(error)
+            } catch {
+                status = .notResponding(FCError.wrap(error).message)
+            }
+            guard boards.contains(where: { $0.id == board.id }) else { return }
+            withAnimation(.snappy) { boardStatus[board.id] = status }
+        }
+    }
+
+    // MARK: - Tools
+
+    func refreshTools() {
+        let locator = ToolLocator(customDirectory: toolDirectory)
+        var paths: [ExternalTool: URL] = [:]
+        for tool in ExternalTool.allCases {
+            if let url = locator.locate(tool) { paths[tool] = url }
+        }
+        toolPaths = paths
+        homebrewURL = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
+            .map { URL(filePath: $0) }
+            .first { FileManager.default.isExecutableFile(atPath: $0.path) }
+        if !simulationEnabled, monitorTask != nil {
+            environment = RealHardwareEnvironment(devices: realDevices, tools: locator)
+        }
+    }
+
+    /// The flash tool the selected board needs for a full snapshot, if it isn't installed.
+    var missingToolForSelectedBoard: ExternalTool? {
+        guard let board = selectedBoard, let tool = requiredTool(for: board), toolPaths[tool] == nil else { return nil }
+        return tool
+    }
+
+    var missingTools: [ExternalTool] { ExternalTool.allCases.filter { toolPaths[$0] == nil } }
+
+    /// The tool a board will need for a full snapshot/restore, if any.
+    func requiredTool(for board: ConnectedBoard) -> ExternalTool? {
+        if simulationEnabled { return nil }
+        if let family = boardStatus[board.id]?.family { return family.backend.tool }
+        switch board {
+        case .bootloader(_, let backend, _): return backend?.tool
+        case .firmware(let port, _):
+            guard let usb = port.usb else { return nil }
+            return matrix.families(forNormalMode: usb.usbID).compactMap(\.backend.tool).first
+        }
+    }
+
+    /// Returns false (and shows onboarding) if the board's flash tool is missing.
+    private func ensureTool(for board: ConnectedBoard) -> Bool {
+        refreshTools()
+        if let tool = requiredTool(for: board), toolPaths[tool] == nil {
+            showToolsOnboarding = true
+            return false
+        }
+        return true
+    }
+
+    // MARK: - Operations
+
+    var isBusy: Bool { operation.map { !$0.isFinished } ?? false }
+
+    var canTakeSnapshot: Bool {
+        guard !isBusy, store != nil, case .firmware = selectedBoard, case .ready = selectedBoardStatus else { return false }
+        return true
+    }
+
+    var canRestore: Bool {
+        guard !isBusy, let snapshot = selectedSnapshot, let board = selectedBoard else { return false }
+        if snapshot.isFull { return true }
+        if case .firmware = board, case .ready = selectedBoardStatus { return true }
+        return false
+    }
+
+    var canEnterDFU: Bool {
+        guard !isBusy, case .firmware = selectedBoard else { return false }
+        if case .ready = selectedBoardStatus { return true }
+        return false
+    }
+
+    var canExitDFU: Bool {
+        guard !isBusy, case .bootloader(_, let backend, _) = selectedBoard else { return false }
+        return backend != nil && backend != .settingsOnly
+    }
+
+    /// Opens the snapshot sheet (label + notes first).
+    func beginSnapshot() {
+        guard canTakeSnapshot else { return }
+        refreshTools()
+        let op = makeOperation(kind: .snapshot, steps: WorkflowStep.snapshotSteps, startImmediately: false)
+        // Boards that can't be read only offer settings-only.
+        if selectedBoardStatus?.family?.supportsFullSnapshot == false { op.settingsOnly = true }
+        operation = op
+    }
+
+    func startSnapshot(_ op: OperationModel) {
+        guard let store, case .firmware(let port, _) = selectedBoard else { return }
+        op.phase = .running
+        let workflow = SnapshotWorkflow(environment: environment, store: store, matrix: matrix, log: log.activityLog, events: op.eventHandler())
+        guard op.settingsOnly || missingToolForSelectedBoard == nil else { return }
+        let options = SnapshotOptions(label: op.label, notes: op.notes, askBeforeBootloader: askBeforeDFU, appVersion: appVersion,
+                                      settingsOnly: op.settingsOnly)
+        let prompt = op.promptHandler()
+        op.task = Task {
+            do {
+                let snapshot = try await workflow.run(port: port, options: options, prompt: prompt)
+                op.resultSnapshot = snapshot
+                op.succeed(snapshot.isFull ? "Full snapshot saved." : "Settings-only snapshot saved.")
+                reloadLibrary()
+                selection = [snapshot.id]
+            } catch {
+                op.fail(FCError.wrap(error))
+                log.append(LogEntry(category: .app, level: .error, message: "Snapshot failed: \(FCError.wrap(error).message)"))
+            }
+        }
+    }
+
+    func beginRestore() {
+        guard canRestore, let snapshot = selectedSnapshot, let board = selectedBoard else { return }
+        if snapshot.isFull {
+            guard ensureTool(for: board) else { return }
+            let op = makeOperation(kind: .restore, steps: WorkflowStep.restoreSteps)
+            op.snapshot = snapshot
+            operation = op
+            runRestore(op, snapshot: snapshot, board: board)
+        } else if case .firmware(let port, _) = board {
+            let op = makeOperation(kind: .applySettings, steps: WorkflowStep.settingsRestoreSteps)
+            op.snapshot = snapshot
+            operation = op
+            runSettingsRestore(op, snapshot: snapshot, port: port)
+        }
+    }
+
+    private func runRestore(_ op: OperationModel, snapshot: Snapshot, board: ConnectedBoard) {
+        let workflow = RestoreWorkflow(environment: environment, matrix: matrix, log: log.activityLog, events: op.eventHandler())
+        let prompt = op.promptHandler()
+        let ask = askBeforeDFU
+        op.task = Task {
+            do {
+                let result = try await workflow.run(snapshot: snapshot, board: board, askBeforeBootloader: ask, prompt: prompt)
+                if result.matchesSnapshot {
+                    op.succeed("The board runs \(snapshot.sidecar.variant.rawValue) \(snapshot.sidecar.version) from the snapshot again.")
+                } else {
+                    op.fail(FCError(.verificationFailed, title: "Unexpected firmware after restore",
+                                    message: "The flash was verified, but the board reports \(result.identity.map { "\($0.variant.rawValue) \($0.version)" } ?? "nothing") instead of \(snapshot.sidecar.variant.rawValue) \(snapshot.sidecar.version)."))
+                }
+            } catch let failure as RestoreFailure {
+                op.fail(failure.error, retryFromBootloader: failure.boardInBootloader, manualCommand: failure.manualCommand)
+            } catch {
+                op.fail(FCError.wrap(error))
+            }
+        }
+    }
+
+    /// Retry a failed restore from bootloader mode.
+    func retryRestore(_ op: OperationModel) {
+        guard let snapshot = op.snapshot,
+              let board = boards.first(where: \.isBootloader) ?? selectedBoard else {
+            presentedError = FCError(.bootloaderNotFound, title: "No board in bootloader mode",
+                                     message: "Connect the board in bootloader mode (hold BOOT while plugging in), then retry.")
+            return
+        }
+        let retry = makeOperation(kind: .restore, steps: WorkflowStep.restoreSteps)
+        retry.snapshot = snapshot
+        operation = retry
+        runRestore(retry, snapshot: snapshot, board: board)
+    }
+
+    private func runSettingsRestore(_ op: OperationModel, snapshot: Snapshot, port: SerialPortInfo) {
+        let workflow = SettingsRestoreWorkflow(environment: environment, matrix: matrix, log: log.activityLog, events: op.eventHandler())
+        let prompt = op.promptHandler()
+        let diff = (try? String(contentsOf: snapshot.diffURL, encoding: .utf8)) ?? ""
+        op.task = Task {
+            do {
+                let rejected = try await workflow.run(diff: diff, sidecar: snapshot.sidecar, port: port, prompt: prompt)
+                op.rejectedSettings = rejected
+                op.succeed(rejected.isEmpty ? "All settings were applied and saved." : "Settings saved; \(rejected.count) line(s) were rejected by the firmware.")
+            } catch {
+                op.fail(FCError.wrap(error))
+            }
+        }
+    }
+
+    func enterDFU() {
+        guard canEnterDFU, case .firmware(let port, _) = selectedBoard else { return }
+        let op = makeOperation(kind: .enterDFU, steps: [.enterBootloader, .detectBootloader])
+        operation = op
+        let control = BootloaderControl(environment: environment, matrix: matrix, log: log.activityLog, events: op.eventHandler())
+        let confirm = askBeforeDFU
+        let board = selectedBoardStatus?.identity?.board ?? "the board"
+        op.task = Task {
+            if confirm, !(await op.ask(.confirmBootloaderReboot(board: board))) {
+                op.fail(.cancelled)
+                return
+            }
+            do {
+                let device = try await control.enter(port: port)
+                op.succeed("Bootloader \(device.usbID) is ready for other flashing tools.")
+            } catch {
+                op.fail(FCError.wrap(error))
+            }
+        }
+    }
+
+    func exitDFU() {
+        guard canExitDFU, case .bootloader(let device, _, _) = selectedBoard else { return }
+        let op = makeOperation(kind: .exitDFU, steps: [.restartFirmware])
+        operation = op
+        let control = BootloaderControl(environment: environment, matrix: matrix, log: log.activityLog, events: op.eventHandler())
+        op.task = Task {
+            do {
+                if let identity = try await control.exit(device: device) {
+                    op.succeed("\(identity.variant.displayName) \(identity.version) is running.")
+                } else {
+                    op.succeed("The bootloader was told to start the firmware.")
+                }
+            } catch {
+                op.fail(FCError.wrap(error))
+            }
+        }
+    }
+
+    private func makeOperation(kind: OperationModel.Kind, steps: [WorkflowStep], startImmediately: Bool = true) -> OperationModel {
+        let op = OperationModel(kind: kind, steps: steps, startImmediately: startImmediately)
+        op.onFinish = { [weak self, weak op] in
+            guard let self, let op else { return }
+            // Boards that (re)appeared while the workflow owned the port still need identifying.
+            for board in self.boards where self.boardStatus[board.id] == nil || self.boardStatus[board.id] == .identifying {
+                self.identify(board)
+            }
+            if op.kind.isCompact, case .succeeded = op.phase {
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(5))
+                    if self?.operation === op { self?.dismissOperation() }
+                }
+            }
+        }
+        return op
+    }
+
+    func dismissOperation() {
+        if let op = operation, !op.isFinished { return }
+        operation = nil
+        // Refresh identities that were skipped while the operation owned the port.
+        for board in boards where boardStatus[board.id] == nil || boardStatus[board.id] == .identifying {
+            identify(board)
+        }
+    }
+}

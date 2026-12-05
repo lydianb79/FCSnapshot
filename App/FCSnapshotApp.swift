@@ -1,0 +1,83 @@
+import FCKit
+import SwiftUI
+
+@main
+struct FCSnapshotApp: App {
+    @State private var model = AppModel()
+
+    var body: some Scene {
+        Window("FC Snapshot", id: "main") {
+            ContentView()
+                .environment(model)
+        }
+        .defaultSize(width: 1240, height: 780)
+        .commands { AppCommands(model: model) }
+
+        Settings {
+            SettingsView()
+                .environment(model)
+        }
+    }
+}
+
+struct AppCommands: Commands {
+    let model: AppModel
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("Take Snapshot") { model.beginSnapshot() }
+                .keyboardShortcut("n")
+                .disabled(!model.canTakeSnapshot)
+            Button("Restore Snapshot") { model.beginRestore() }
+                .keyboardShortcut("r")
+                .disabled(!model.canRestore)
+            Divider()
+            Button("Choose Library Folder…") { model.chooseLibraryFolder() }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+        }
+
+        CommandMenu("Device") {
+            if model.selectedBoard?.isBootloader == true {
+                Button("Exit DFU / Reboot to Firmware") { model.exitDFU() }
+                    .keyboardShortcut("d")
+                    .disabled(!model.canExitDFU)
+            } else {
+                Button("Enter DFU Mode") { model.enterDFU() }
+                    .keyboardShortcut("d")
+                    .disabled(!model.canEnterDFU)
+            }
+            Divider()
+            if !model.missingTools.isEmpty && !model.simulationEnabled {
+                Button("Install Flash Tools…") { model.showToolsOnboarding = true }
+                Divider()
+            }
+            if model.simulationEnabled {
+                Menu("Connect Simulated Board") {
+                    ForEach(SimulatedBoardProfile.all) { profile in
+                        Button(profile.displayName) { model.simulationHub.plug(profile) }
+                    }
+                    Divider()
+                    ForEach(SimulatedBoardProfile.all) { profile in
+                        Button("\(profile.displayName) — in bootloader") { model.simulationHub.plug(profile, mode: .bootloader) }
+                    }
+                }
+                Menu("Disconnect Simulated Board") {
+                    ForEach(model.simulationHub.pluggedProfiles) { profile in
+                        Button(profile.displayName) { model.simulationHub.unplug(profile.id) }
+                    }
+                }
+            }
+            Toggle("Simulation Mode", isOn: Binding(get: { model.simulationEnabled }, set: { model.simulationEnabled = $0 }))
+        }
+
+        CommandGroup(after: .textEditing) {
+            Button("Find Snapshots") { model.searchFocusRequest += 1 }
+                .keyboardShortcut("f")
+        }
+
+        CommandGroup(after: .sidebar) {
+            Button(model.showLog ? "Hide Log" : "Show Log") { model.showLog.toggle() }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+        }
+    }
+}

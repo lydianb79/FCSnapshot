@@ -1,0 +1,438 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		17F00CDB48EBD847FE043F66 /* OperationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 774B1E0DBF7A46BFB46E0AE8 /* OperationSheet.swift */; };
+		24535D0A1AA4C427E36062B0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2145A6B53850BC5EE9B9CADE /* Assets.xcassets */; };
+		24F57D3E9D56A5E9AE09E16B /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E2271411B4F0D66BEC08881 /* AppModel.swift */; };
+		276C760D718C629E408E9C36 /* FCSnapshotApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79CFCA44D3305FEA5F50592D /* FCSnapshotApp.swift */; };
+		347C7213493D09CE06BD8152 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 290AB3296D24893D91DA27F7 /* Components.swift */; };
+		6BB8EEA7A39C6104B31C263B /* OperationModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7661523AA928EF6660914B28 /* OperationModel.swift */; };
+		6F41B6BF054DEFD3F52359A6 /* LogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFDF483D6D218D3B0DF93FCF /* LogStore.swift */; };
+		9FE3EBA77C972B89ACCBAE39 /* DeviceCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AA8AA9F0B36F5DE9BA5EF5E /* DeviceCard.swift */; };
+		B40CC0FE2059356AA64FB2A3 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F5A084C99326F6456BE13C8 /* ContentView.swift */; };
+		C242CD23196EACFB76CFD3C2 /* FCKit in Frameworks */ = {isa = PBXBuildFile; productRef = C21718BFAC065B5BF0B32507 /* FCKit */; };
+		D0F8EE74A338DE1091B854F8 /* PromptViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2DC1D34C10235CC952D1E31 /* PromptViews.swift */; };
+		D14298D7696B978763A8C7A9 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12CC7E2509ACFC1418304261 /* SidebarView.swift */; };
+		DBD06BEF36205DB56E2640DE /* OnboardingAndPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 627B0A39F1BEA770EF1E14EF /* OnboardingAndPanels.swift */; };
+		E91D68E1CCB9C23FC4E44CB6 /* SnapshotListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECB182A81D0CB674D311489F /* SnapshotListView.swift */; };
+		F0C481105AAA255E94A4E954 /* SnapshotDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAED7EF10C2B6EAAA1E6D094 /* SnapshotDetailView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		12CC7E2509ACFC1418304261 /* SidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarView.swift; sourceTree = "<group>"; };
+		1F5A084C99326F6456BE13C8 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		2145A6B53850BC5EE9B9CADE /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		290AB3296D24893D91DA27F7 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		2E2271411B4F0D66BEC08881 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		3AA8AA9F0B36F5DE9BA5EF5E /* DeviceCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceCard.swift; sourceTree = "<group>"; };
+		50A80B4ED5EFD6D0F7462A51 /* FCKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FCKit; path = Packages/FCKit; sourceTree = SOURCE_ROOT; };
+		627B0A39F1BEA770EF1E14EF /* OnboardingAndPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingAndPanels.swift; sourceTree = "<group>"; };
+		7661523AA928EF6660914B28 /* OperationModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OperationModel.swift; sourceTree = "<group>"; };
+		774B1E0DBF7A46BFB46E0AE8 /* OperationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OperationSheet.swift; sourceTree = "<group>"; };
+		79CFCA44D3305FEA5F50592D /* FCSnapshotApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FCSnapshotApp.swift; sourceTree = "<group>"; };
+		A5CE83A40B718E82070FBA1B /* FCSnapshot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FCSnapshot.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B2DC1D34C10235CC952D1E31 /* PromptViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromptViews.swift; sourceTree = "<group>"; };
+		CAED7EF10C2B6EAAA1E6D094 /* SnapshotDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotDetailView.swift; sourceTree = "<group>"; };
+		DFDF483D6D218D3B0DF93FCF /* LogStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogStore.swift; sourceTree = "<group>"; };
+		ECB182A81D0CB674D311489F /* SnapshotListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotListView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A590FFE7EDC34C7D07C20220 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C242CD23196EACFB76CFD3C2 /* FCKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		08BB73147A8C7654F7C3BE7B /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A5CE83A40B718E82070FBA1B /* FCSnapshot.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		19A8742AEDFCBECD1A2744D9 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				79CFCA44D3305FEA5F50592D /* FCSnapshotApp.swift */,
+				1D8BBA6D3664F26899C4C751 /* Models */,
+				3CB33930F68DE07AC7269A2D /* Resources */,
+				F88E3B4825BB1BFDC8CA594E /* Views */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		1D8BBA6D3664F26899C4C751 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				2E2271411B4F0D66BEC08881 /* AppModel.swift */,
+				DFDF483D6D218D3B0DF93FCF /* LogStore.swift */,
+				7661523AA928EF6660914B28 /* OperationModel.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		2D0777F54FC1E07018D7137D = {
+			isa = PBXGroup;
+			children = (
+				19A8742AEDFCBECD1A2744D9 /* App */,
+				9ACE254EB071E8607323D995 /* Packages */,
+				08BB73147A8C7654F7C3BE7B /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		3CB33930F68DE07AC7269A2D /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				2145A6B53850BC5EE9B9CADE /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		9ACE254EB071E8607323D995 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				50A80B4ED5EFD6D0F7462A51 /* FCKit */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+		F88E3B4825BB1BFDC8CA594E /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				290AB3296D24893D91DA27F7 /* Components.swift */,
+				1F5A084C99326F6456BE13C8 /* ContentView.swift */,
+				3AA8AA9F0B36F5DE9BA5EF5E /* DeviceCard.swift */,
+				627B0A39F1BEA770EF1E14EF /* OnboardingAndPanels.swift */,
+				774B1E0DBF7A46BFB46E0AE8 /* OperationSheet.swift */,
+				B2DC1D34C10235CC952D1E31 /* PromptViews.swift */,
+				12CC7E2509ACFC1418304261 /* SidebarView.swift */,
+				CAED7EF10C2B6EAAA1E6D094 /* SnapshotDetailView.swift */,
+				ECB182A81D0CB674D311489F /* SnapshotListView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		18E33081312293359924540A /* FCSnapshot */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EB1D0F6B3B2952F96EDCFB46 /* Build configuration list for PBXNativeTarget "FCSnapshot" */;
+			buildPhases = (
+				95463F844B73F8F5F6EBF393 /* Sources */,
+				2295E14EC770B577FAF244CD /* Resources */,
+				A590FFE7EDC34C7D07C20220 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FCSnapshot;
+			packageProductDependencies = (
+				C21718BFAC065B5BF0B32507 /* FCKit */,
+			);
+			productName = FCSnapshot;
+			productReference = A5CE83A40B718E82070FBA1B /* FCSnapshot.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		7D2FF6B0C819C572803A85F8 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					18E33081312293359924540A = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+					};
+				};
+			};
+			buildConfigurationList = C3D4A33296A9BF1343CD4A4A /* Build configuration list for PBXProject "FCSnapshot" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 2D0777F54FC1E07018D7137D;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				70A049B375C04F4028856D61 /* XCLocalSwiftPackageReference "Packages/FCKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 08BB73147A8C7654F7C3BE7B /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				18E33081312293359924540A /* FCSnapshot */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		2295E14EC770B577FAF244CD /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				24535D0A1AA4C427E36062B0 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		95463F844B73F8F5F6EBF393 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				24F57D3E9D56A5E9AE09E16B /* AppModel.swift in Sources */,
+				347C7213493D09CE06BD8152 /* Components.swift in Sources */,
+				B40CC0FE2059356AA64FB2A3 /* ContentView.swift in Sources */,
+				9FE3EBA77C972B89ACCBAE39 /* DeviceCard.swift in Sources */,
+				276C760D718C629E408E9C36 /* FCSnapshotApp.swift in Sources */,
+				6F41B6BF054DEFD3F52359A6 /* LogStore.swift in Sources */,
+				DBD06BEF36205DB56E2640DE /* OnboardingAndPanels.swift in Sources */,
+				6BB8EEA7A39C6104B31C263B /* OperationModel.swift in Sources */,
+				17F00CDB48EBD847FE043F66 /* OperationSheet.swift in Sources */,
+				D0F8EE74A338DE1091B854F8 /* PromptViews.swift in Sources */,
+				D14298D7696B978763A8C7A9 /* SidebarView.swift in Sources */,
+				F0C481105AAA255E94A4E954 /* SnapshotDetailView.swift in Sources */,
+				E91D68E1CCB9C23FC4E44CB6 /* SnapshotListView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		70AA50CA4F140558B4DD8146 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "FC Snapshot";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = local.fcsnapshot.app;
+				PRODUCT_NAME = "FC Snapshot";
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		99C9A9BDCB417556D78A5AC3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "FC Snapshot";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = local.fcsnapshot.app;
+				PRODUCT_NAME = "FC Snapshot";
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		B41A66253EB72536EA19710F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		CFB490407D3C2F32422D545D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		C3D4A33296A9BF1343CD4A4A /* Build configuration list for PBXProject "FCSnapshot" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CFB490407D3C2F32422D545D /* Debug */,
+				B41A66253EB72536EA19710F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		EB1D0F6B3B2952F96EDCFB46 /* Build configuration list for PBXNativeTarget "FCSnapshot" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				70AA50CA4F140558B4DD8146 /* Debug */,
+				99C9A9BDCB417556D78A5AC3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		70A049B375C04F4028856D61 /* XCLocalSwiftPackageReference "Packages/FCKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/FCKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		C21718BFAC065B5BF0B32507 /* FCKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FCKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 7D2FF6B0C819C572803A85F8 /* Project object */;
+}

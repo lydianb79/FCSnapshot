@@ -1,0 +1,253 @@
+import FCKit
+import SwiftUI
+
+/// Snapshot / restore / apply-settings progress, shown as a sheet with a live step list.
+struct OperationSheet: View {
+    @Environment(AppModel.self) private var model
+    @Bindable var operation: OperationModel
+    @State private var confirmCancelWrite = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            header
+            if case .configuring = operation.phase {
+                snapshotOptions
+            } else {
+                stepList
+                if !operation.warnings.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(operation.warnings, id: \.self) {
+                            Label($0, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                result
+            }
+            footer
+        }
+        .padding(24)
+        .frame(width: 560)
+        .interactiveDismissDisabled(!operation.isFinished)
+        .sheet(item: Binding(get: { operation.pendingPrompt }, set: { _ in })) { pending in
+            PromptView(pending: pending, operation: operation)
+        }
+        .sheet(item: Binding(get: { operation.manualGuide.map { ManualGuideItem(kind: $0) } }, set: { _ in })) { item in
+            ManualBootloaderSheet(kind: item.kind, familyName: operation.manualGuideFamily, watching: true) { requestCancel() }
+        }
+        .alert("Stop writing the flash?", isPresented: $confirmCancelWrite) {
+            Button("Keep Writing", role: .cancel) {}
+            Button("Stop Anyway", role: .destructive) { operation.cancel() }
+        } message: {
+            Text("The board would be left without working firmware. It stays in bootloader mode, so you can retry the restore afterwards.")
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.title)
+                .foregroundStyle(iconColor)
+                .contentTransition(.symbolEffect(.replace))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading) {
+                Text(operation.kind.title).font(.title2.weight(.semibold))
+                if let snapshot = operation.snapshot {
+                    Text(snapshot.baseName).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                } else if let identity = model.selectedBoardStatus?.identity {
+                    Text("\(identity.variant.displayName) \(identity.version) · \(identity.board)").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var icon: String {
+        switch operation.phase {
+        case .succeeded: "checkmark.circle.fill"
+        case .failed: "xmark.octagon.fill"
+        case .cancelled: "xmark.circle"
+        default: operation.kind == .snapshot ? "camera.aperture" : "arrow.down.doc.fill"
+        }
+    }
+
+    private var iconColor: Color {
+        switch operation.phase {
+        case .succeeded: .green
+        case .failed: .red
+        case .cancelled: .secondary
+        default: .accentColor
+        }
+    }
+
+    private var snapshotOptions: some View {
+        Form {
+            Section {
+                Picker("Contents", selection: $operation.settingsOnly) {
+                    Text("Full (firmware + settings)").tag(false)
+                    Text("Settings only").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .disabled(!fullSnapshotPossible)
+                Text(contentsExplanation)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !operation.settingsOnly, let tool = model.missingToolForSelectedBoard {
+                    InlineBanner(systemImage: "wrench.and.screwdriver", title: "\(tool.rawValue) is not installed",
+                                 message: "A full snapshot of this board needs it. Install it with: \(tool.installCommand)",
+                                 actionTitle: "Check Again") { model.refreshTools() }
+                }
+            }
+            TextField("Label", text: $operation.label, prompt: Text("e.g. before-filter-test"))
+            TextField("Notes", text: $operation.notes, prompt: Text("Optional"), axis: .vertical)
+                .lineLimit(3...6)
+            if let identity = model.selectedBoardStatus?.identity {
+                LabeledContent("File name") {
+                    Text(SnapshotNaming.baseName(date: Date(), variant: identity.variant, version: identity.version,
+                                                 board: identity.board, label: operation.label))
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        .frame(height: model.missingToolForSelectedBoard != nil && !operation.settingsOnly ? 390 : 320)
+    }
+
+    private var fullSnapshotPossible: Bool {
+        model.selectedBoardStatus?.family?.supportsFullSnapshot != false
+    }
+
+    private var contentsExplanation: String {
+        if !fullSnapshotPossible {
+            return model.selectedBoardStatus?.family?.settingsOnlyReason ?? "This board's flash can't be read."
+        }
+        return operation.settingsOnly
+            ? "Saves diff all, dump all and board info. Quick, and the board isn't rebooted into DFU. Can't restore the firmware."
+            : "Saves the whole flash image plus the settings. The board reboots into DFU and back. Restores bit-exact."
+    }
+
+    private var stepList: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(operation.steps) { state in
+                StepRow(state: state)
+            }
+        }
+        .animation(.snappy, value: operation.steps)
+    }
+
+    @ViewBuilder
+    private var result: some View {
+        switch operation.phase {
+        case .succeeded(let message):
+            InlineBanner(systemImage: "checkmark.seal.fill", title: "Done", message: message, tint: .green)
+            if !operation.rejectedSettings.isEmpty {
+                DisclosureGroup("Rejected lines (\(operation.rejectedSettings.count))") {
+                    Text(operation.rejectedSettings.joined(separator: "\n"))
+                        .font(.caption.monospaced()).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        case .failed(let error, _, let command):
+            ErrorDetailView(error: error, manualCommand: command)
+                .padding(12)
+                .glassEffect(.regular.tint(.red.opacity(0.08)), in: .rect(cornerRadius: 14))
+        case .cancelled:
+            Text("Cancelled. The board was left as it was.").foregroundStyle(.secondary)
+        default:
+            EmptyView()
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            Button("Show Log") { model.showLog = true }
+                .buttonStyle(.link)
+            Spacer()
+            switch operation.phase {
+            case .configuring:
+                Button("Cancel", role: .cancel) { model.operation = nil }
+                    .keyboardShortcut(.cancelAction)
+                Button("Take Snapshot") { model.startSnapshot(operation) }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.glassProminent)
+                    .disabled(!operation.settingsOnly && model.missingToolForSelectedBoard != nil)
+            case .running:
+                Button("Cancel", role: .cancel) { requestCancel() }
+                    .keyboardShortcut(.cancelAction)
+            case .failed(_, let retry, _):
+                if retry && operation.kind == .restore {
+                    Button("Retry") { model.retryRestore(operation) }
+                }
+                Button("Close") { model.dismissOperation() }
+                    .keyboardShortcut(.defaultAction)
+            case .succeeded, .cancelled:
+                if let snapshot = operation.resultSnapshot {
+                    Button("Show in Finder") { model.reveal([snapshot]) }
+                }
+                Button("Done") { model.dismissOperation() }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.glassProminent)
+            }
+        }
+    }
+
+    private func requestCancel() {
+        if operation.writeInProgress {
+            confirmCancelWrite = true
+        } else {
+            operation.cancel()
+        }
+    }
+}
+
+struct StepRow: View {
+    let state: OperationModel.StepState
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            ZStack {
+                switch state.status {
+                case .pending: Image(systemName: "circle").foregroundStyle(.tertiary)
+                case .running: ProgressView().controlSize(.small)
+                case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                case .skipped: Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+                case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+                }
+            }
+            .frame(width: 18, height: 18)
+            .transition(.scale.combined(with: .opacity))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(state.step.title)
+                    .font(.body.weight(state.status == .running ? .semibold : .regular))
+                    .foregroundStyle(state.status == .pending ? .secondary : .primary)
+                if let progress = state.progress {
+                    ProgressView(value: progress) {
+                        EmptyView()
+                    } currentValueLabel: {
+                        Text(progress, format: .percent.precision(.fractionLength(0))).font(.caption.monospacedDigit())
+                    }
+                    .animation(.linear(duration: 0.2), value: progress)
+                }
+                if let detail = state.detail {
+                    Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(accessibilityStatus)
+    }
+
+    private var accessibilityStatus: String {
+        switch state.status {
+        case .pending: "Pending"
+        case .running: state.progress.map { "In progress, \(Int($0 * 100)) percent" } ?? "In progress"
+        case .done: "Done"
+        case .skipped: "Skipped"
+        case .failed: "Failed"
+        }
+    }
+}

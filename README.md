@@ -1,0 +1,165 @@
+# FC Snapshot
+
+A native macOS app that takes a **bit-exact snapshot of a flight controller's entire flash** (firmware + configuration) over USB and restores it later. One click puts the board back exactly as it was, so you can try other Betaflight or INAV versions without the "dump settings → find the exact firmware again → flash → paste the dump" routine.
+
+- Full snapshots: the whole flash image (`.bin`), plus `diff all`, `dump all` and metadata.
+- Settings-only snapshots: chosen in the Take Snapshot sheet when you only want the settings (no DFU reboot), or automatic for boards whose flash can't be read (read-out protection, unsupported bootloader). The app says why.
+- Automatic bootloader (DFU) entry and exit, and a manual **Enter DFU / Exit DFU** button.
+- A snapshot library that is just files in a folder you choose (sync with iCloud Drive or Dropbox, or copy it to another Mac).
+
+## Requirements
+
+- macOS 26 or later (Liquid Glass UI), Apple silicon or Intel.
+- Xcode 26 or later to build (developed with Xcode 27.2 / Swift 6.4).
+- For real hardware: `dfu-util` and/or `picotool` (see below).
+
+## Building
+
+```bash
+open FCSnapshot.xcodeproj
+```
+
+Run the **FCSnapshot** scheme. The project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen). After changing `project.yml` run `xcodegen generate`.
+
+The app is **not sandboxed** and is ad-hoc signed for local use: it opens serial ports directly and runs `dfu-util` / `picotool`, which the App Sandbox makes painful.
+
+All device logic lives in the Swift package `Packages/FCKit`, which has its own tests:
+
+```bash
+swift test --package-path Packages/FCKit
+```
+
+## Installing the flash tools
+
+The tools are installed with [Homebrew](https://brew.sh). If you don't have Homebrew yet, install it first by pasting this into Terminal, then run the "Next steps" commands it prints:
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+
+Then install the tools:
+
+```bash
+brew install dfu-util picotool
+```
+
+The app shows these steps itself when a tool is missing, and the Homebrew step only when Homebrew isn't installed.
+
+- **dfu-util**: STM32, AT32, APM32, GD32, UM32 and X32 boards (USB DFU).
+- **picotool**: RP2350 boards (BOOTSEL).
+
+FC Snapshot looks in `/opt/homebrew/bin`, `/usr/local/bin`, your `PATH`, and an optional folder set in *Settings ▸ Tools*. If a tool is missing, the app shows install instructions.
+
+## How bootloader / DFU mode works
+
+Flight controller MCUs have a bootloader that can read and write the flash over USB.
+
+1. FC Snapshot talks to the running firmware over **MSP** (USB serial) to read its identity.
+2. It reboots the board into the bootloader:
+   - **Betaflight**: `MSP_REBOOT` (68) with payload `1` (ROM bootloader) or `4` (flash bootloader on SP Racing EXST boards). In the CLI the command is `bl` (`bl rom` / `bl flash`).
+   - **INAV 9.0+**: `MSP_REBOOT` with a non-zero byte. **INAV 7–8**: CLI `dfu` (MSP reboot ignores the payload there).
+3. The board re-enumerates as a different USB device, e.g. `0483:df11` (STM32 DFU) or `2e8a:000f` (RP2350 BOOTSEL).
+4. The flash region and size are read **from the device**: from the DfuSe memory descriptor (e.g. `@Internal Flash /0x08000000/04*016Kg,01*064Kg,07*128Kg`) or from `picotool info`. Sizes are never hardcoded per MCU.
+5. After reading or writing, the bootloader is told to start the firmware again, and MSP confirms it is running.
+
+If software entry fails (broken firmware, a WCH CH32 board, a stuck USB stack), the app shows an illustrated guide: **hold BOOT (BOOTSEL on RP2350) while plugging in USB**. It keeps watching for the bootloader to appear.
+
+## Hardware support matrix
+
+Verified on 2026-12-05 against the Betaflight (2026.12.1, 4.5.2) and INAV (10.0.0-rc2, 9.x, 7.1.2) sources, the `betaflight/config` board list and Betaflight Configurator's USB/DFU code. The same data ships in the app as [`SupportMatrix.json`](Packages/FCKit/Sources/FCKit/Resources/SupportMatrix.json). Regenerate this table with `swift run --package-path Packages/FCKit matrix-doc`.
+
+| Family | Firmware | Boards | Bootloader | USB ID (bootloader) | USB ID (firmware) | Software entry | Flash | Readback | Backend | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| STM32F4 (F405 / F411 / F446 / F427) | BTFL 4.x – 2026.12<br>INAV 7 – 10 | 175 F405, 77 F411, 1 F446 | STM32 ROM DFU | `0483:df11` | `0483:5740` | yes | internal | yes | dfu-util | Readback fails when read-out protection (RDP level 1) is enabled. |
+| STM32F7 (F722 / F745 / F765) | BTFL 4.x – 2026.12<br>INAV 7 – 10 | 181 F722, 33 F745 | STM32 ROM DFU | `0483:df11` | `0483:5740` | yes | internal | yes | dfu-util | Readback fails when read-out protection is enabled. |
+| STM32H7 (H743 / H723 / H725 / H735) | BTFL 4.x – 2026.12<br>INAV 7 – 10 (H743) | 82 H743, 3 H72x/H735 | STM32 ROM DFU | `0483:df11` | `0483:5740` | yes | internal | yes | dfu-util | 1–2 MB internal flash; the size comes from the DFU descriptor. |
+| STM32H750 / H730 external-flash (SP Racing EXST) | BTFL 4.x – 2026.12 (SP Racing H7 boards) | 6 (SPRACINGH7EF, EVO, EXTREME, NANO, RF, ZERO) | SP Racing flash bootloader (DFU) | `0483:df11` | `0483:5740` | yes | external | likely | dfu-util | Firmware runs from external flash at 0x90000000. The SP Racing bootloader reports the region as readable ('a'/'g' sector attributes); confirm on hardware. The region can be up to 128 MB, so a full read takes minutes. Falls back to a settings-only snapshot if readback fails. |
+| STM32G474 | BTFL 4.4 – 2026.12 | 22 | STM32 ROM DFU | `0483:df11` | `0483:5740` | yes | internal | yes | dfu-util |  |
+| STM32H5 (H562 / H563) | BTFL 2025.12 – 2026.12 | 3 | STM32 ROM DFU | `0483:df11` | `0483:5740` | yes | internal | likely | dfu-util | Readback is blocked if the chip's product state is closed/locked. |
+| STM32C5 (C562 / C591) | BTFL 2026.6 – 2026.12 | 3 | STM32 ROM DFU | `0483:df11` | `0483:5740` | yes | internal | likely | dfu-util |  |
+| STM32N657 | BTFL 2026.6 – 2026.12 | 3 | STM32 ROM DFU / Betaflight OBL | `0483:df11` | `0483:5740` | yes | external | no | settings-only | No internal flash; firmware lives in external XSPI flash and the ROM DFU only loads into RAM. dfu-util cannot read the firmware, so only settings snapshots are possible. Bootloader entry goes through a ~10 s watchdog reset. |
+| AT32F435 / F437 | BTFL 4.4 – 2026.12<br>INAV 7 – 10 | 37 | AT32 ROM DFU | `2e3c:df11` | `2e3c:5740` | yes | internal | yes | dfu-util | Descriptor quirk: option bytes are named "Option byte" (fixed up). Readback fails if flash access protection (FAP) is on. |
+| APM32F405 / F407 | BTFL 2025.12 – 2026.12 | 0 in betaflight/config | APM32 ROM DFU | `314b:0106` | `314b:5740` | yes | internal | likely | dfu-util | STM32-compatible DfuSe bootloader with its own USB ID. Confirm readback on hardware. |
+| RP2350A / RP2350B | BTFL 2025.12 – 2026.12<br>INAV 10.0 | 5 | RP2350 BOOTSEL (USB boot ROM) | `2e8a:000f` | `2e8a:0009` | yes | external | yes | picotool | Firmware and config live in external QSPI flash at 0x10000000. Size is read from the device by picotool. Not readable if secure boot is enabled. |
+| GD32F4 / GD32H7 | BTFL 2026.12 | 0 | GD32 ROM DFU | `28e9:0189` | `28e9:018a` | yes | internal | likely | dfu-util | Descriptor quirk: GD32H7 reports "@InternalFlash" without a space (fixed up). Untested. |
+| UM32 (UM3241F) | BTFL 2026.12 | 1 | UM32 ROM DFU | `396a:df00` | `396a:1000` | yes | internal | unknown | dfu-util | Reports internal and external flash in one descriptor string (split by the parser). Untested. |
+| X32M7 | BTFL 2026.6 – 2026.12 | 0 | X32 ROM DFU | `3997:df11` | `3997:5740` | yes | internal | unknown | dfu-util | Untested. |
+| WCH CH32H41x | BTFL 2026.12 | 0 | WCH DFU | `1a86:e204` | `1a86:e205` | **no** (BOOT button) | internal | unknown | settings-only | Betaflight disables software bootloader entry on this chip (PLATFORM_SUPPORTS_SOFTWARE_BOOTLOADER 0). Settings-only until readback is verified. |
+| ESP32-S3 / C5 / P4 | BTFL 2026.6 – 2026.12 | 0 | ESP32 ROM download mode (esptool) | `303a:1001` | `303a:1001` | yes | external | yes | settings-only | Flash is readable with esptool, which phase 1 doesn't use. Settings-only for now. |
+
+- **Betaflight**: CLI `bl`, MSP_REBOOT (68) payload 1 from version 4. MSP_REBOOT (68) payload: 0 firmware, 1 ROM bootloader, 2/3 mass storage, 4 flash bootloader (EXST targets only). `bl` defaults to the flash bootloader on EXST targets, otherwise the ROM bootloader.
+- **INAV**: CLI `dfu`, MSP_REBOOT (68) payload 1 from version 9. MSP_REBOOT (68) with one non-zero byte reboots to DFU since INAV 9.0. Older INAV only supports the CLI `dfu` command.
+
+"Readback" means whether the bootloader can read the flash back out: **yes** = verified from source/documentation, **likely** = the bootloader reports the region as readable but it hasn't been confirmed on hardware, **unknown** = no evidence yet. If a read fails, FC Snapshot saves a settings-only snapshot instead.
+
+### MSP and CLI details used
+
+| Purpose | Command | Notes |
+|---|---|---|
+| Firmware variant | `MSP_FC_VARIANT` (2) | `BTFL` / `INAV` |
+| Version | `MSP_FC_VERSION` (3) | Betaflight 2025.12+: `year-2000, month, patch` + version string; 4.x and INAV: `major, minor, patch` |
+| Board / target | `MSP_BOARD_INFO` (4) | Betaflight adds board name and a "flash bootloader" capability bit (EXST) |
+| Build info | `MSP_BUILD_INFO` (5) | date[11] time[8] git hash (7 chars Betaflight, 8 chars INAV) |
+| MCU name | `MSP2_MCU_INFO` (0x300C) | Betaflight 2025.12+ only. Older Betaflight reports the MCU as target name. INAV: inferred from the DFU layout |
+| Reboot to bootloader | `MSP_REBOOT` (68) | see above |
+| Settings | CLI `#`, `diff all`, `dump all`, `save` | |
+
+## Snapshot files
+
+One folder per snapshot, all files sharing the same base name:
+
+```
+2026-12-05_2058_BTFL_4.5.1_SPEEDYBEEF405V4_before-filter-test/
+    2026-12-05_2058_BTFL_4.5.1_SPEEDYBEEF405V4_before-filter-test.bin        (full snapshots only)
+    2026-12-05_2058_BTFL_4.5.1_SPEEDYBEEF405V4_before-filter-test.diff.txt
+    2026-12-05_2058_BTFL_4.5.1_SPEEDYBEEF405V4_before-filter-test.dump.txt
+    2026-12-05_2058_BTFL_4.5.1_SPEEDYBEEF405V4_before-filter-test.json
+```
+
+The `.json` sidecar records type, variant, version, git hash, build date, board/target, MCU and family, backend, flash start and size, bootloader USB ID and memory layout, SHA-256, label, notes and timestamp. Renaming a label renames the folder and all files. Loose `.json` sidecars dropped directly into the library folder are picked up too.
+
+## Restore safety
+
+- The `.bin` SHA-256 must match the sidecar.
+- A full image is written only to a board with the **same MCU family, bootloader backend and USB ID, flash start address, size and sector layout**. Anything else is blocked.
+- A different board/target name, or a board that is already in bootloader mode (so its name can't be read), needs an explicit override.
+- A confirmation sheet shows *board now → snapshot* side by side.
+- After writing, the flash is read back and its SHA-256 verified, then the firmware is started and its variant/version checked over MSP.
+- If writing fails, the board stays in bootloader mode: **Retry** works from there, and the app shows the exact manual recovery command (`dfu-util … :leave -D …` or `picotool load …`).
+- Reads can be cancelled at any time. Cancelling a write asks for confirmation first.
+
+## Testing without hardware
+
+Turn on *Settings ▸ Testing ▸ Simulation mode*, then use **Device ▸ Connect Simulated Board**. There is a simulated board for every backend: STM32 F4/F7/H7 DFU, SP Racing EXST, AT32, APM32, RP2350/picotool, a settings-only N657, a read-protected F411, a board whose port is busy, and an INAV 7 board that only accepts CLI `dfu`. They answer MSP and the CLI and behave like real bootloaders, including USB re-enumeration. The unit tests run the full snapshot and restore flows against the same simulator.
+
+## Architecture
+
+```
+App/                       SwiftUI app (views + @Observable models)
+Packages/FCKit/            all device logic, UI-independent and unit-tested
+  Serial/                  SerialPort: POSIX + exclusive open (busy port detection)
+  MSP/                     MSPCodec/Parser (v1 + v2), MSPClient actor, payload decoders
+  CLI/                     FCCLI actor (prompt handling, diff/dump, apply settings)
+  Hardware/                SupportMatrix (+ SupportMatrix.json)
+  Flash/                   FlashBackend protocol, DfuUtilBackend, PicotoolBackend,
+                           SettingsOnlyBackend, DfuMemoryLayout parser
+  Devices/                 IOKit DeviceMonitor (USB + serial plug/unplug), classifier
+  Store/                   SnapshotStore actor, naming, sidecar JSON, FSEvents watcher, bookmark
+  Workflows/               FirmwareSession, SnapshotWorkflow, RestoreWorkflow,
+                           SettingsRestoreWorkflow, BootloaderControl, compatibility checks
+  Simulation/              simulated flight controllers and bootloaders
+```
+
+Flash access is behind `FlashBackend`, so native IOKit/IOUSBHost implementations can replace `dfu-util` and `picotool` later without touching the workflows or UI.
+
+Serial I/O uses POSIX calls directly instead of a package such as ORSSerialPort. It is little code, it fits async/await without delegate bridging, and it gives exclusive opening (`O_EXLOCK` + `TIOCEXCL`), which is how a port still held by Betaflight/INAV Configurator is detected.
+
+## Known limitations
+
+- **Not yet verified on real hardware**: readback through the APM32, GD32, UM32 and X32 bootloaders and the SP Racing EXST bootloader. The descriptors say "readable", and the app falls back to settings-only if a read fails.
+- **SP Racing EXST boards**: the external flash region can be up to 128 MB, so a full read takes minutes.
+- **STM32N657, WCH CH32 and ESP32** boards: settings-only (no internal flash / unverified bootloader / needs esptool).
+- **Read-out protected boards** (STM32 RDP level 1, AT32 FAP, RP2350 secure boot): settings-only, by design of the chip.
+- **Leaving DFU** uses dfu-util's `:leave` modifier. A few ROM bootloaders ignore it; then unplug and replug the board.
+- macOS may ask for permission the first time a USB serial device is opened.
+- Snapshots restore only to the same MCU family and flash layout. That's intentional.

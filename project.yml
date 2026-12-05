@@ -1,0 +1,48 @@
+name: FCSnapshot
+options:
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+packages:
+  FCKit:
+    path: Packages/FCKit
+targets:
+  FCSnapshot:
+    type: application
+    platform: macOS
+    sources:
+      - App
+    dependencies:
+      - package: FCKit
+        product: FCKit
+    settings:
+      base:
+        PRODUCT_NAME: FC Snapshot
+        PRODUCT_BUNDLE_IDENTIFIER: local.fcsnapshot.app
+        SWIFT_VERSION: "6.0"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: FC Snapshot
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        # Not sandboxed: needs raw serial ports and external tools (dfu-util, picotool).
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: NO
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+schemes:
+  FCSnapshot:
+    build:
+      targets:
+        FCSnapshot: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - package: FCKit/FCKitTests
