@@ -72,41 +72,6 @@ struct ContentView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            Button {
-                model.beginSnapshot()
-            } label: {
-                Label("Take Snapshot", systemImage: "camera.aperture")
-            }
-            .help("Take a snapshot of the connected board (⌘N)")
-            .disabled(!model.canTakeSnapshot)
-
-            Button {
-                model.beginRestore()
-            } label: {
-                Label("Restore", systemImage: "arrow.down.doc")
-            }
-            .help("Restore the selected snapshot to the connected board (⌘R)")
-            .disabled(!model.canRestore)
-
-            if model.selectedBoard?.isBootloader == true {
-                Button {
-                    model.exitDFU()
-                } label: {
-                    Label("Exit DFU", systemImage: "arrow.uturn.backward.circle")
-                }
-                .help("Start the firmware (⌘D)")
-                .disabled(!model.canExitDFU)
-            } else {
-                Button {
-                    model.enterDFU()
-                } label: {
-                    Label("Enter DFU", systemImage: "arrow.down.to.line.circle")
-                }
-                .help("Reboot the board into its bootloader (⌘D)")
-                .disabled(!model.canEnterDFU)
-            }
-        }
         ToolbarItemGroup(placement: .secondaryAction) {
             Button {
                 model.chooseLibraryFolder()

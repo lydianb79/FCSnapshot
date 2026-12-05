@@ -32,12 +32,8 @@ struct SnapshotListView: View {
                     Label("No Snapshots Yet", systemImage: "camera.aperture")
                 } description: {
                     Text(model.selectedBoard == nil
-                         ? "Connect a flight controller, then choose Take Snapshot (⌘N)."
-                         : "Choose Take Snapshot (⌘N) to save this board's firmware and settings.")
-                } actions: {
-                    Button("Take Snapshot") { model.beginSnapshot() }
-                        .buttonStyle(.glassProminent)
-                        .disabled(!model.canTakeSnapshot)
+                         ? "Connect a flight controller, then click Snapshot on the device card (⌘N)."
+                         : "Click Snapshot on the device card (⌘N) to save this board's firmware and settings.")
                 }
             } else if model.filteredSnapshots.isEmpty {
                 ContentUnavailableView.search(text: model.searchText)

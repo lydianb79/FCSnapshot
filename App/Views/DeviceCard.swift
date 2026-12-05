@@ -137,13 +137,15 @@ struct DeviceCard: View {
                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             }
 
+            snapshotRestoreButtons
+
             Button {
                 model.enterDFU()
             } label: {
                 Label("Enter DFU Mode", systemImage: "arrow.down.to.line.circle.fill")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(.glass)
             .tint(.orange)
             .controlSize(.large)
             .disabled(!model.canEnterDFU)
@@ -170,18 +172,53 @@ struct DeviceCard: View {
                 Text("FC Snapshot can't talk to this bootloader. Unplug and replug the board to start the firmware.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            snapshotRestoreButtons
+
             Button {
                 model.exitDFU()
             } label: {
                 Label("Exit DFU / Reboot to Firmware", systemImage: "arrow.uturn.backward.circle.fill")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(.glass)
             .tint(.green)
             .controlSize(.large)
             .disabled(!model.canExitDFU)
             .help("Start the firmware from bootloader mode (⌘D)")
         }
+    }
+
+    /// Take Snapshot and Restore, side by side: the two main actions on the connected board.
+    private var snapshotRestoreButtons: some View {
+        HStack(spacing: 8) {
+            Button {
+                model.beginSnapshot()
+            } label: {
+                Label("Snapshot", systemImage: "camera.aperture")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+            .disabled(!model.canTakeSnapshot)
+            .help(model.selectedBoard?.isBootloader == true
+                  ? "Snapshots need the firmware running. Exit DFU mode first."
+                  : "Save this board's firmware and settings (⌘N)")
+
+            Button {
+                model.beginRestore()
+            } label: {
+                Label(model.selectedSnapshot?.isFull == false ? "Apply" : "Restore", systemImage: "arrow.down.doc.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+            .disabled(!model.canRestore)
+            .help(restoreHelp)
+        }
+        .controlSize(.large)
+    }
+
+    private var restoreHelp: String {
+        guard let snapshot = model.selectedSnapshot else { return "Select a snapshot in the list to restore it (⌘R)" }
+        return "Write \(snapshot.baseName) to this board (⌘R)"
     }
 
     private func row(_ title: String, _ value: String) -> some View {

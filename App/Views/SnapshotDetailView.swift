@@ -59,15 +59,6 @@ struct SnapshotDetailView: View {
                 }
             }
             Spacer()
-            Button {
-                model.beginRestore()
-            } label: {
-                Label(s.kind == .full ? "Restore…" : "Apply Settings…", systemImage: "arrow.down.doc.fill")
-            }
-            .buttonStyle(.glassProminent)
-            .controlSize(.large)
-            .disabled(!model.canRestore)
-            .help(model.selectedBoard == nil ? "Connect a board to restore" : "Write this snapshot to the connected board (⌘R)")
         }
     }
 
