@@ -71,6 +71,8 @@ final class OperationModel: Identifiable {
     var group: String?
     /// Firmware-only restore: the board's own settings are put back after writing.
     var keepsSettings = false
+    /// Safety backup checkbox in the restore confirmation (prefilled from Settings).
+    var wantsSafetyBackup = false
 
     init(kind: Kind, steps: [WorkflowStep], startImmediately: Bool = true) {
         self.kind = kind

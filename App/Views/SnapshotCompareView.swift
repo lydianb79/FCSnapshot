@@ -1,39 +1,94 @@
 import FCKit
 import SwiftUI
 
-/// Side-by-side comparison of two snapshots: metadata, then the settings that differ.
+/// One side of a comparison: a snapshot, or the settings read from the connected board.
+struct CompareSide: Identifiable {
+    let id = UUID()
+    var title: String
+    var rows: [(String, String)]
+    var settingsFile: SettingsFileKind
+    var loadText: @Sendable () async -> String
+
+    init(snapshot s: Snapshot) {
+        let c = s.sidecar
+        title = c.label.isEmpty ? c.board : "\(c.board) · \(c.label)"
+        rows = [
+            ("Firmware", "\(c.variant.displayName) \(c.version)"),
+            ("Board", c.board),
+            ("MCU", c.mcu ?? "—"),
+            ("Taken", c.createdAt.formatted(date: .abbreviated, time: .shortened)),
+            ("Type", c.kind == .full ? "Firmware + Settings" : "Settings"),
+            ("Folder", s.group ?? "Unfiled"),
+            ("Label", c.label.isEmpty ? "—" : c.label),
+        ]
+        settingsFile = c.settingsFile ?? .diff
+        let url = s.settingsURL
+        loadText = { (try? String(contentsOf: url, encoding: .utf8)) ?? "" }
+        date = c.createdAt
+    }
+
+    init(board identity: FirmwareIdentity, diff: String, readAt: Date) {
+        title = "Board now"
+        rows = [
+            ("Firmware", "\(identity.variant.displayName) \(identity.version)"),
+            ("Board", identity.board),
+            ("MCU", identity.mcuName ?? "—"),
+            ("Taken", "Read " + readAt.formatted(date: .omitted, time: .shortened)),
+            ("Type", "Live settings"),
+            ("Folder", "—"),
+            ("Label", "—"),
+        ]
+        settingsFile = .diff
+        loadText = { diff }
+        date = readAt
+    }
+
+    var date: Date
+}
+
+/// Side-by-side comparison of two snapshots (or a snapshot and the board): metadata, then the settings that differ.
 struct SnapshotCompareView: View {
-    @State private var a: Snapshot
-    @State private var b: Snapshot
+    @State private var a: CompareSide
+    @State private var b: CompareSide
     @State private var mode: Mode = .settings
     @State private var search = ""
     @State private var changes: [SettingChange] = []
     @State private var textLines: [SettingsComparison.TextLine] = []
     @State private var loaded = false
+    var onClose: (() -> Void)?
 
     enum Mode: String, CaseIterable, Identifiable {
         case settings = "Settings", text = "Text"
         var id: String { rawValue }
     }
 
-    /// `first` and `second` are ordered so the older snapshot is on the left.
+    /// Two snapshots: the older one goes on the left.
     init(first: Snapshot, second: Snapshot) {
         let ordered = [first, second].sorted { $0.sidecar.createdAt < $1.sidecar.createdAt }
-        _a = State(initialValue: ordered[0])
-        _b = State(initialValue: ordered[1])
+        _a = State(initialValue: CompareSide(snapshot: ordered[0]))
+        _b = State(initialValue: CompareSide(snapshot: ordered[1]))
+    }
+
+    init(left: CompareSide, right: CompareSide, onClose: (() -> Void)? = nil) {
+        _a = State(initialValue: left)
+        _b = State(initialValue: right)
+        self.onClose = onClose
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline) {
-                    Label("Compare Snapshots", systemImage: "arrow.left.arrow.right").font(.title2.weight(.semibold))
+                    Label("Compare", systemImage: "arrow.left.arrow.right").font(.title2.weight(.semibold))
                     Spacer()
                     Button("Swap", systemImage: "arrow.left.arrow.right") { swap(&a, &b) }
                         .help("Swap left and right")
+                    if let onClose {
+                        Button("Done", action: onClose).keyboardShortcut(.defaultAction).buttonStyle(.glassProminent)
+                    }
                 }
                 header
-                if (a.sidecar.settingsFile ?? .diff) != (b.sidecar.settingsFile ?? .diff) {
+                if a.settingsFile != b.settingsFile {
                     InlineBanner(systemImage: "info.circle", title: "A diff compared with a dump",
                                  message: "One side is a `diff all` (changed settings only), the other a full `dump all`. Settings missing from the diff are at their defaults, so they show up as “only in” one side.",
                                  tint: .orange)
@@ -57,34 +112,20 @@ struct SnapshotCompareView: View {
 
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
-            card(a, tint: .red, title: "A · older")
+            card(a, other: b, tint: .red, title: "A · \(a.title)")
             Image(systemName: "arrow.right").font(.title2).foregroundStyle(.secondary).padding(.top, 40)
                 .accessibilityHidden(true)
-            card(b, tint: .green, title: "B · newer")
+            card(b, other: a, tint: .green, title: "B · \(b.title)")
         }
     }
 
-    private func rows(_ s: Snapshot) -> [(String, String)] {
-        let c = s.sidecar
-        return [
-            ("Firmware", "\(c.variant.displayName) \(c.version)"),
-            ("Board", c.board),
-            ("MCU", c.mcu ?? "—"),
-            ("Taken", c.createdAt.formatted(date: .abbreviated, time: .shortened)),
-            ("Type", c.kind == .full ? "Firmware + Settings" : "Settings"),
-            ("Folder", s.group ?? "Unfiled"),
-            ("Label", c.label.isEmpty ? "—" : c.label),
-        ]
-    }
-
-    private func card(_ s: Snapshot, tint: Color, title: String) -> some View {
-        let other = s == a ? b : a
-        let otherRows = Dictionary(uniqueKeysWithValues: rows(other))
+    private func card(_ side: CompareSide, other: CompareSide, tint: Color, title: String) -> some View {
+        let otherRows = Dictionary(uniqueKeysWithValues: other.rows)
         return VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(tint)
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(tint).lineLimit(1)
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
-                ForEach(rows(s), id: \.0) { row in
-                    let differs = row.0 != "Taken" && row.0 != "Label" && otherRows[row.0] != row.1
+                ForEach(side.rows, id: \.0) { row in
+                    let differs = !["Taken", "Label", "Folder", "Type"].contains(row.0) && otherRows[row.0] != row.1
                     GridRow {
                         Text(row.0).foregroundStyle(.secondary)
                         Text(row.1)
@@ -157,7 +198,7 @@ struct SnapshotCompareView: View {
     private var settingsList: some View {
         if changes.isEmpty {
             ContentUnavailableView("No Differences", systemImage: "checkmark.seal",
-                                   description: Text("Both snapshots have exactly the same settings."))
+                                   description: Text("Both sides have exactly the same settings."))
         } else if filteredChanges.isEmpty {
             ContentUnavailableView.search(text: search)
         } else {
@@ -242,10 +283,8 @@ struct SnapshotCompareView: View {
 
     private func load() async {
         loaded = false
-        let urlA = a.settingsURL, urlB = b.settingsURL
-        let (textA, textB) = await Task.detached {
-            ((try? String(contentsOf: urlA, encoding: .utf8)) ?? "", (try? String(contentsOf: urlB, encoding: .utf8)) ?? "")
-        }.value
+        let loadA = a.loadText, loadB = b.loadText
+        let (textA, textB) = await Task.detached { (await loadA(), await loadB()) }.value
         changes = SettingsComparison.compare(textA, textB)
         textLines = SettingsComparison.textDiff(textA, textB)
         loaded = true

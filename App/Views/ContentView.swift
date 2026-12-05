@@ -35,6 +35,13 @@ struct ContentView: View {
         .sheet(item: Binding(get: { model.operation.flatMap { $0.kind.isCompact ? nil : $0 } }, set: { _ in })) { op in
             OperationSheet(operation: op)
         }
+        .sheet(isPresented: Binding(get: { model.libraryCheck != nil }, set: { if !$0 { model.libraryCheck = nil } })) {
+            LibraryCheckSheet()
+        }
+        .sheet(item: $model.liveComparison) { comparison in
+            SnapshotCompareView(left: comparison.left, right: comparison.right) { model.liveComparison = nil }
+                .frame(minWidth: 900, idealWidth: 1100, minHeight: 600, idealHeight: 760)
+        }
         .sheet(item: $model.pendingImport) { pending in
             ImportSettingsSheet(pending: pending)
         }

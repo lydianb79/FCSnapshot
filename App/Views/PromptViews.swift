@@ -27,6 +27,7 @@ struct PromptView: View {
 
             case .confirmRestore(let plan):
                 RestoreComparisonView(plan: plan)
+                safetyToggle(firmware: true)
                 buttons(confirm: plan.keepsSettings ? "Write Firmware" : "Write Firmware + Settings", role: .destructive)
 
             case .confirmApplySettings(let diff, let warnings):
@@ -45,12 +46,26 @@ struct PromptView: View {
                 }
                 .frame(minHeight: 200, maxHeight: 320)
                 .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 8))
+                safetyToggle(firmware: false)
                 buttons(confirm: "Restore & Save", role: .destructive)
             }
         }
         .padding(24)
         .frame(width: 620)
         .interactiveDismissDisabled()
+    }
+
+    /// Optional safety backup, prefilled from Settings.
+    private func safetyToggle(firmware: Bool) -> some View {
+        @Bindable var operation = operation
+        return VStack(alignment: .leading, spacing: 2) {
+            Toggle("Back up the board first", isOn: $operation.wantsSafetyBackup)
+            Text(firmware
+                 ? "Saves the board's current flash (and settings, if known) into the “Auto” folder before writing, so this restore can be undone. Takes as long as a backup."
+                 : "Saves the board's current settings into the “Auto” folder before applying, so this restore can be undone.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func buttons(confirm: String, role: ButtonRole?, enabled: Bool = true) -> some View {

@@ -16,10 +16,13 @@ extension HardwareEnvironment {
 public struct RealHardwareEnvironment: HardwareEnvironment {
     public let devices: any DeviceSource
     public var tools: ToolLocator
+    /// Use the built-in DfuSe implementation instead of dfu-util (experimental).
+    public var useNativeDFU: Bool
 
-    public init(devices: any DeviceSource, tools: ToolLocator) {
+    public init(devices: any DeviceSource, tools: ToolLocator, useNativeDFU: Bool = false) {
         self.devices = devices
         self.tools = tools
+        self.useNativeDFU = useNativeDFU
     }
 
     public func openSerial(_ port: SerialPortInfo, log: ActivityLog) async throws -> any SerialTransport {
@@ -28,7 +31,7 @@ public struct RealHardwareEnvironment: HardwareEnvironment {
 
     public func backend(_ kind: BackendKind, log: ActivityLog) throws -> any FlashBackend {
         switch kind {
-        case .dfuUtil: DfuUtilBackend(tool: try tools.require(.dfuUtil), log: log)
+        case .dfuUtil: useNativeDFU ? NativeDfuBackend(log: log) : DfuUtilBackend(tool: try tools.require(.dfuUtil), log: log)
         case .picotool: PicotoolBackend(tool: try tools.require(.picotool), log: log)
         case .settingsOnly: SettingsOnlyBackend(reason: "This board's flash can't be read.")
         }
@@ -37,7 +40,7 @@ public struct RealHardwareEnvironment: HardwareEnvironment {
 
 public enum WorkflowStep: String, Sendable, CaseIterable, Identifiable, Hashable {
     case verifyImage, identify, captureSettings, enterBootloader, detectBootloader, readFlash
-    case checkCompatibility, confirm, writeFlash, verifyFlash, restartFirmware, applySettings, save
+    case checkCompatibility, confirm, safetyBackup, writeFlash, verifyFlash, restartFirmware, applySettings, save
 
     public var id: String { rawValue }
 
@@ -56,6 +59,7 @@ public enum WorkflowStep: String, Sendable, CaseIterable, Identifiable, Hashable
         case .restartFirmware: "Restart firmware"
         case .applySettings: "Apply settings"
         case .save: "Save snapshot"
+        case .safetyBackup: "Safety backup of the board"
         }
     }
 
@@ -70,6 +74,24 @@ public enum WorkflowStep: String, Sendable, CaseIterable, Identifiable, Hashable
     public static let firmwareOnlyRestoreSteps: [WorkflowStep] = [.verifyImage, .detectBootloader, .checkCompatibility, .confirm, .writeFlash, .verifyFlash, .restartFirmware, .applySettings]
     public static let settingsRestoreSteps: [WorkflowStep] = [.identify, .checkCompatibility, .confirm, .applySettings, .restartFirmware]
 }
+
+/// Automatic backup of the board's current state right before a restore overwrites it.
+public struct SafetyBackupOptions: Sendable {
+    public static let folder = "Auto"
+    public var store: SnapshotStore
+    /// Firmware restores: also read the board's current flash (takes as long as a backup).
+    public var readFlash: Bool
+    public var appVersion: String?
+
+    public init(store: SnapshotStore, readFlash: Bool = true, appVersion: String? = nil) {
+        self.store = store
+        self.readFlash = readFlash
+        self.appVersion = appVersion
+    }
+}
+
+/// Asked right after the user confirmed a restore: the safety backup to make, or nil for none.
+public typealias SafetyBackupProvider = @Sendable () async -> SafetyBackupOptions?
 
 public enum WorkflowEvent: Sendable {
     case started(WorkflowStep, String? = nil)

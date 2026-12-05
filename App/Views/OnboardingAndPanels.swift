@@ -233,8 +233,19 @@ struct SettingsView: View {
                     }
                 }
             }
+            Section("General") {
+                Toggle("Show FC Snapshot in the menu bar", isOn: $model.showMenuBarExtra)
+            }
             Section("Bootloader") {
                 Toggle("Ask before rebooting the FC into DFU", isOn: $model.askBeforeDFU)
+            }
+            Section {
+                Toggle("Tick “Back up the board first” by default", isOn: $model.safetyBackup)
+                Toggle("Include the firmware in firmware restores (reads the flash first)", isOn: $model.safetyBackupReadsFlash)
+            } header: {
+                Text("Safety")
+            } footer: {
+                Text("Every restore confirmation has a “Back up the board first” option. It saves the board's current settings — and for firmware restores its flash — into the “Auto” folder before anything is overwritten, so the restore can be undone.")
             }
             Section("Tools") {
                 ForEach(ExternalTool.allCases, id: \.self) { tool in
@@ -242,6 +253,14 @@ struct SettingsView: View {
                         Text(model.toolPaths[tool]?.path ?? "Not found — \(tool.installCommand)")
                             .foregroundStyle(model.toolPaths[tool] == nil ? .orange : .secondary)
                             .textSelection(.enabled)
+                    }
+                }
+                Toggle(isOn: $model.useNativeDFU) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Use built-in DFU instead of dfu-util (experimental)")
+                        Text("Talks to STM32/AT32/APM32-style bootloaders directly over USB, so dfu-util isn't needed. Not yet verified on every bootloader — switch it off if a board misbehaves. RP2350 boards still use picotool.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 LabeledContent("Tool location") {

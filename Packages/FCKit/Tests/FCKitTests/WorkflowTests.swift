@@ -311,6 +311,46 @@ struct WorkflowTests {
         } throws: { ($0 as? FCError)?.kind == .incompatible }
     }
 
+    @Test func firmwareRestoreMakesSafetyBackupFirst() async throws {
+        let rig = try Rig()
+        defer { rig.cleanup() }
+        let profile = rig.plug("f405-btfl")
+        let snapshot = try await rig.fullSnapshot("f405-btfl")
+        // Flash something else, then restore with a safety backup.
+        var other = rig.hub.flash(of: "f405-btfl")!
+        other[200_000] ^= 0xFF
+        rig.hub.writeFlash("f405-btfl", data: other)
+        try await rig.waitForMode("f405-btfl", .firmware)
+        rig.hub.reboot("f405-btfl", to: .bootloader)
+        try await rig.waitForMode("f405-btfl", .bootloader)
+
+        let recorder = Recorder()
+        let restore = RestoreWorkflow(environment: rig.environment, log: .silent, events: recorder.handler)
+        _ = try await restore.run(snapshot: snapshot, board: rig.board("f405-btfl"), askBeforeBootloader: false,
+                                  knownIdentity: profile.identity, safety: { [store = rig.store] in SafetyBackupOptions(store: store) },
+                                  prompt: recorder.prompt)
+        #expect(recorder.finished(.safetyBackup))
+        let auto = try await rig.store.loadAll().filter { $0.group == "Auto" }
+        #expect(auto.count == 1)
+        // The safety backup holds what was on the board before: the "other" image.
+        #expect(try Data(contentsOf: try #require(auto.first?.imageURL)) == other)
+        #expect(auto.first?.sidecar.label == "before restore")
+    }
+
+    @Test func settingsRestoreMakesSafetyBackupFirst() async throws {
+        let rig = try Rig()
+        defer { rig.cleanup() }
+        _ = rig.plug("f405-btfl")
+        rig.hub.addSetting("set p_roll = 77", to: "f405-btfl")
+        let workflow = SettingsRestoreWorkflow(environment: rig.environment, log: .silent, events: { _ in })
+        _ = try await workflow.run(diff: "set p_pitch = 60\n", sidecar: sampleSidecar(kind: .settingsOnly), port: rig.port("f405-btfl"),
+                                   safety: { [store = rig.store] in SafetyBackupOptions(store: store) }, prompt: { _ in true })
+        let auto = try await rig.store.loadAll().filter { $0.group == "Auto" }
+        #expect(auto.count == 1)
+        #expect(auto.first?.sidecar.kind == .settingsOnly)
+        #expect(try String(contentsOf: try #require(auto.first).diffURL, encoding: .utf8).contains("set p_roll = 77"))
+    }
+
     @Test func restoreToDifferentFamilyIsBlockedBeforeReboot() async throws {
         let rig = try Rig()
         defer { rig.cleanup() }

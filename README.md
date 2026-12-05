@@ -10,6 +10,11 @@ A native macOS app that takes a **bit-exact snapshot of a flight controller's en
   | **Firmware + Settings** | — | Back Up: the whole flash image (`.bin`), firmware *and* settings bit-exact, plus `diff all` / `dump all` as text<br>Restore: writes the image, reads it back and verifies it |
 
   The device card shows only the actions that work in the current mode. Restore is disabled, with the reason shown, when the selected snapshot doesn't fit the connected board.
+- **Safety backup (optional)**: every restore confirmation has *Back up the board first*. It saves the board's current settings — and for firmware restores its flash — into the *Auto* folder before anything is overwritten, so a restore can be undone. Settings ▸ Safety decides whether it's ticked by default.
+- **Compare with the connected board**: *Compare with Board* in a snapshot's detail reads the board's current `diff all` and shows what changed since that backup (the board restarts once to leave the CLI).
+- **Share snapshots as one file**: *Export Snapshot…* (⌘E, or right-click ▸ Export as .fcsnap) packs a snapshot into a `.fcsnap` file. Double-click it, drop it on the list or use *Import…* to add it to a library; firmware images are checked against their SHA-256 on import.
+- **Check Library**: File ▸ Check Library re-checks every snapshot's files and firmware SHA-256 and lists damaged, incomplete or unreadable backups (e.g. after an interrupted cloud sync).
+- **Menu bar helper**: shows the connected board and offers Back Up, Enter/Exit DFU and Open FC Snapshot from the menu bar (Settings ▸ General to hide it).
 - **Compare two snapshots**: select two (⌘-click) and the detail pane shows what differs. The *Settings* view lists changed values (A → B), settings only in one snapshot and features turned on or off, grouped by section (main, profile, rate profile) and searchable. The *Text* view is a line-by-line comparison.
 - **Edit settings into a new backup**: click the pencil above the `diff all` text to edit it. *Save as New Backup…* stores the edited settings as a new snapshot with its own label; the original is never changed. An edited Firmware + Settings backup keeps the same firmware image (which still contains the original settings), so after restoring its firmware the app offers *Apply Edited Settings* to put your edited settings on the board.
 - **Folders**: sort snapshots into your own folders such as *dev / test / prod* or *good / bad*. Create, rename and delete them in the sidebar, drag snapshots onto a folder or use *Move to Folder* in the right-click menu, and pick a folder when backing up or importing. Each folder is a real subfolder of the library, so the same grouping shows up in Finder and syncs. Deleting a folder keeps its snapshots: they move to *Unfiled*.
@@ -40,6 +45,10 @@ All device logic lives in the Swift package `Packages/FCKit`, which has its own 
 ```bash
 swift test --package-path Packages/FCKit
 ```
+
+## Built-in DFU (experimental)
+
+*Settings ▸ Tools ▸ Use built-in DFU* replaces dfu-util with a native DfuSe implementation (Apple's IOUSBHost framework): status polling, set address, sector erase from the device's memory layout, upload, download and leave. The protocol logic is unit-tested against a simulated STM32 bootloader, but it hasn't been verified on every real bootloader yet, so it's off by default. RP2350 boards still use picotool.
 
 ## Installing the flash tools
 
@@ -147,6 +156,10 @@ The `.json` sidecar records type, variant, version, git hash, build date, board/
 
 Turn on *Settings ▸ Testing ▸ Simulation mode*, then use **Device ▸ Connect Simulated Board**. There is a simulated board for every backend: STM32 F4/F7/H7 DFU, SP Racing EXST, AT32, APM32, RP2350/picotool, a settings-only N657, a read-protected F411, a board whose firmware won't start (stays in DFU), a board whose port is busy, and an INAV 7 board that only accepts CLI `dfu`. They answer MSP and the CLI and behave like real bootloaders, including USB re-enumeration. The unit tests run the full snapshot and restore flows against the same simulator.
 
+## App icon
+
+`App/Resources/AppIcon.icon` is an Icon Composer (Liquid Glass) icon: a glass flight controller board with an MCU and an amber backup/restore arrow. The layers are plain SVGs in its `Assets` folder; open the `.icon` in Icon Composer to tweak it.
+
 ## Architecture
 
 ```
@@ -156,8 +169,8 @@ Packages/FCKit/            all device logic, UI-independent and unit-tested
   MSP/                     MSPCodec/Parser (v1 + v2), MSPClient actor, payload decoders
   CLI/                     FCCLI actor (prompt handling, diff/dump, apply settings)
   Hardware/                SupportMatrix (+ SupportMatrix.json)
-  Flash/                   FlashBackend protocol, DfuUtilBackend, PicotoolBackend,
-                           SettingsOnlyBackend, DfuMemoryLayout parser
+  Flash/                   FlashBackend protocol, DfuUtilBackend, PicotoolBackend, NativeDfuBackend
+                           (DfuSe over IOUSBHost), SettingsOnlyBackend, DfuMemoryLayout parser
   Devices/                 IOKit DeviceMonitor (USB + serial plug/unplug), classifier
   Store/                   SnapshotStore actor, naming, sidecar JSON, FSEvents watcher, bookmark
   Workflows/               FirmwareSession, SnapshotWorkflow, RestoreWorkflow,

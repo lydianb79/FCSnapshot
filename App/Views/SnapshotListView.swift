@@ -34,7 +34,7 @@ struct SnapshotListView: View {
                     Text((model.selectedBoard == nil
                           ? "Connect a flight controller, then click Back Up on the device card."
                           : "Click Back Up on the device card. Settings are backed up while the firmware runs; firmware + settings in DFU mode.")
-                         + "\n\nAlready have a diff or dump file? Drop it here or choose File ▸ Import Settings File… (⌘I).")
+                         + "\n\nAlready have a .fcsnap, diff or dump file? Drop it here or choose File ▸ Import… (⌘I).")
                 }
             } else if model.filteredSnapshots.isEmpty, model.searchText.isEmpty, case .named(let name)? = model.filter.group {
                 ContentUnavailableView {
@@ -52,8 +52,10 @@ struct SnapshotListView: View {
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
-            guard let url = urls.first, model.libraryURL != nil else { return false }
-            model.prepareImport(url)
+            // Snapshots dragged within the list are moves, not imports.
+            let files = urls.filter { url in !model.snapshots.contains { $0.folder.standardizedFileURL == url.standardizedFileURL } }
+            guard !files.isEmpty, model.libraryURL != nil else { return false }
+            model.importFiles(files)
             return true
         }
         .navigationTitle("Snapshots")
@@ -138,6 +140,13 @@ struct SnapshotListView: View {
         case nil:
             EmptyView()
         }
+        if targets.count == 1, case .firmware? = model.selectedBoard {
+            Button("Compare with Board", systemImage: "cpu") {
+                model.selection = [snapshot.id]
+                model.compareWithBoard()
+            }
+            .disabled(model.isBusy || model.selectedIdentity == nil)
+        }
         if targets.count == 2 {
             Button("Compare", systemImage: "arrow.left.arrow.right") { model.selection = Set(targets.map(\.id)) }
         } else {
@@ -157,6 +166,7 @@ struct SnapshotListView: View {
         }
         Button("Rename Label…", systemImage: "pencil") { renaming = snapshot }
         Button("Duplicate", systemImage: "plus.square.on.square") { model.duplicate(snapshot) }
+        Button("Export as .fcsnap…", systemImage: "square.and.arrow.up.on.square") { model.exportSnapshot(snapshot) }
         Button("Export diff all…", systemImage: "square.and.arrow.up") { model.exportDiff(snapshot) }
         Button("Show in Finder", systemImage: "folder") { model.reveal(targets) }
         Divider()

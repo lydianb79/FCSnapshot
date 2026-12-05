@@ -39,7 +39,8 @@ public struct RestoreWorkflow: Sendable {
     /// - Parameter keepSettings: firmware-only restore: after writing the image, these settings (the board's own,
     ///   read before it entered DFU) are applied again instead of the settings in the image.
     public func run(snapshot: Snapshot, board: ConnectedBoard, askBeforeBootloader: Bool, knownIdentity: FirmwareIdentity? = nil,
-                    keepSettings: KeptSettings? = nil, prompt: PromptHandler) async throws -> RestoreResult {
+                    keepSettings: KeptSettings? = nil, safety: SafetyBackupProvider? = nil,
+                    prompt: PromptHandler) async throws -> RestoreResult {
         let events = context.events
         let sidecar = snapshot.sidecar
         guard sidecar.kind == .full, let image = snapshot.imageURL, let expectedSHA = sidecar.sha256 else {
@@ -136,6 +137,21 @@ public struct RestoreWorkflow: Sendable {
         }
         events(.finished(.confirm))
 
+        // Safety backup of what's on the board now, before anything is overwritten (if the user chose one).
+        let chosenSafety = await safety?()
+        if safety != nil && chosenSafety == nil { events(.skipped(.safetyBackup, "Not selected")) }
+        if let safety = chosenSafety {
+            do {
+                try await makeSafetyBackup(safety, backend: backend, target: target, identity: identity ?? keepSettings?.identity,
+                                           kept: keepSettings, family: family, replacing: snapshot)
+            } catch {
+                await context.tryExitBootloader(backend, target)
+                throw FCError(.fileError, title: "Safety backup failed — nothing was written",
+                              message: FCError.wrap(error).message,
+                              recovery: "Check the library folder, or turn off the safety backup in Settings and try again.")
+            }
+        }
+
         // 5. Write + 6. verify — failures here leave the board in the bootloader so Retry works.
         let manual = WorkflowContext.manualRestoreCommand(target: target, image: image)
         do {
@@ -191,6 +207,47 @@ public struct RestoreWorkflow: Sendable {
 }
 
 extension RestoreWorkflow {
+    /// Saves the board's current flash (and settings, if known) into the "Auto" folder.
+    func makeSafetyBackup(_ safety: SafetyBackupOptions, backend: any FlashBackend, target: BootloaderTarget,
+                          identity: FirmwareIdentity?, kept: KeptSettings?, family: MCUFamily?, replacing: Snapshot) async throws {
+        let events = context.events
+        events(.started(.safetyBackup))
+        var image: URL?
+        var sha: String?
+        if safety.readFlash {
+            let url = FileManager.default.temporaryDirectory.appending(path: "fcsnapshot-safety-\(UUID().uuidString).bin")
+            do {
+                try await backend.readFlash(target, to: url) { events(.progress(.safetyBackup, $0)) }
+                try FlashImage.validate(url, expectedSize: target.size)
+                sha = try FlashImage.sha256(of: url)
+                image = url
+            } catch let error as FCError where error.kind == .readoutProtected {
+                try? FileManager.default.removeItem(at: url)
+                context.log(.app, "Safety backup: the flash can't be read (\(error.message))", level: .warning)
+            }
+        }
+        guard image != nil || kept != nil else {
+            events(.skipped(.safetyBackup, "Nothing could be read from the board."))
+            return
+        }
+        let note = "# Settings text not available: the board was already in DFU mode when the safety backup was taken.\n"
+        let finalIdentity = identity ?? .unknown
+        let sidecar = SnapshotSidecar(
+            kind: image != nil ? .full : .settingsOnly, createdAt: Date(), identity: finalIdentity,
+            mcu: finalIdentity.mcuName ?? target.mcuHint, mcuFamily: family?.id,
+            backend: image != nil ? target.backend : nil,
+            flash: image != nil ? FlashRecord(regionName: target.regionName, startAddress: target.startAddress, size: target.size) : nil,
+            bootloader: BootloaderRecord(usbID: target.usbID, memoryLayout: target.memoryLayout, altSetting: target.altSetting),
+            sha256: sha, label: "before restore",
+            notes: "Automatic safety backup taken before restoring \(replacing.baseName).",
+            settingsOnlyReason: image == nil ? "Automatic safety backup of the board's settings." : nil,
+            appVersion: safety.appVersion)
+        let saved = try await safety.store.save(SnapshotDraft(sidecar: sidecar, imageFile: image,
+                                                              diff: kept?.text ?? note, dump: kept?.text ?? note),
+                                                group: SafetyBackupOptions.folder)
+        events(.finished(.safetyBackup, "Saved in “\(SafetyBackupOptions.folder)”: \(saved.baseName)"))
+    }
+
     /// Puts the board's own settings back after the firmware image was written.
     func applyKeptSettings(_ kept: KeptSettings, family: MCUFamily?) async throws -> [String] {
         let events = context.events
@@ -224,7 +281,8 @@ public struct SettingsRestoreWorkflow: Sendable {
     }
 
     /// Returns the lines the firmware rejected.
-    public func run(diff: String, sidecar: SnapshotSidecar, port: SerialPortInfo, prompt: PromptHandler) async throws -> [String] {
+    public func run(diff: String, sidecar: SnapshotSidecar, port: SerialPortInfo, safety: SafetyBackupProvider? = nil,
+                    prompt: PromptHandler) async throws -> [String] {
         let events = context.events
         events(.started(.identify, port.path))
         let transport = try await context.openWithRetry(port, attempts: 1)
@@ -243,6 +301,21 @@ public struct SettingsRestoreWorkflow: Sendable {
             events(.started(.confirm))
             guard await prompt(.confirmApplySettings(diff: diff, warnings: report.warnings)) else { throw FCError.cancelled }
             events(.finished(.confirm))
+
+            let chosenSafety = await safety?()
+            if safety != nil && chosenSafety == nil { events(.skipped(.safetyBackup, "Not selected")) }
+            if let safety = chosenSafety {
+                events(.started(.safetyBackup))
+                let current = try await session.captureSettings()
+                let backup = SnapshotSidecar(
+                    kind: .settingsOnly, createdAt: Date(), identity: identity, mcu: identity.mcuName,
+                    mcuFamily: context.family(for: identity, port: port)?.id, backend: nil, flash: nil, bootloader: nil,
+                    sha256: nil, label: "before restore", notes: "Automatic safety backup taken before restoring settings.",
+                    settingsOnlyReason: "Automatic safety backup of the board's settings.", appVersion: safety.appVersion)
+                let saved = try await safety.store.save(SnapshotDraft(sidecar: backup, imageFile: nil, diff: current.diff, dump: current.dump),
+                                                        group: SafetyBackupOptions.folder)
+                events(.finished(.safetyBackup, "Saved in “\(SafetyBackupOptions.folder)”: \(saved.baseName)"))
+            }
 
             events(.started(.applySettings))
             let lines = diff.components(separatedBy: .newlines)
@@ -325,5 +398,30 @@ public struct BootloaderControl: Sendable {
             events(.skipped(.restartFirmware, "The firmware didn't show up. If the board stays in bootloader mode, unplug and replug it."))
         }
         return identity
+    }
+}
+
+/// Reads the settings currently on a running board (for "Compare with Board").
+public struct BoardSettingsReader: Sendable {
+    let context: WorkflowContext
+
+    public init(environment: any HardwareEnvironment, matrix: SupportMatrix = .shared, log: ActivityLog) {
+        self.context = WorkflowContext(environment: environment, matrix: matrix, log: log, events: { _ in })
+    }
+
+    /// Returns the board's identity and `diff all`. Leaving the CLI restarts the board once.
+    public func read(port: SerialPortInfo) async throws -> (identity: FirmwareIdentity, diff: String) {
+        let transport = try await context.openWithRetry(port, attempts: 1)
+        let session = FirmwareSession(transport: transport, matrix: context.matrix, log: context.log)
+        do {
+            let identity = try await session.identify()
+            let diff = try await session.cli.run("diff all")
+            try? await session.exitCLI()
+            await session.close()
+            return (identity, diff)
+        } catch {
+            await session.close()
+            throw error
+        }
     }
 }

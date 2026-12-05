@@ -12,7 +12,7 @@ let package = Package(
         .target(
             name: "FCKit",
             resources: [.process("Resources")],
-            linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("CoreServices")]
+            linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("CoreServices"), .linkedFramework("IOUSBHost")]
         ),
         .executableTarget(name: "matrix-doc", dependencies: ["FCKit"]),
         .testTarget(name: "FCKitTests", dependencies: ["FCKit"]),

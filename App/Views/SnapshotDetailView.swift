@@ -82,6 +82,20 @@ struct SnapshotDetailView: View {
                 }
             }
             Spacer()
+            Button {
+                model.compareWithBoard()
+            } label: {
+                if model.isReadingBoard {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Label("Compare with Board", systemImage: "arrow.left.arrow.right")
+                }
+            }
+            .buttonStyle(.glass)
+            .disabled(!model.canCompareWithBoard)
+            .help(model.selectedIdentity == nil
+                  ? "Connect a board running its firmware to compare its current settings with this snapshot"
+                  : "Read the board's current settings and compare them with this snapshot (the board restarts once)")
         }
     }
 

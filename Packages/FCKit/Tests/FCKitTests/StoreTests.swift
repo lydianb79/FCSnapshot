@@ -583,3 +583,91 @@ struct EditedCopyTests {
         #expect(try String(contentsOf: imported.dumpURL, encoding: .utf8).contains("set a = 1"))
     }
 }
+
+@Suite("Sharing snapshots as .fcsnap files")
+struct ArchiveTests {
+    @Test func exportAndImportRoundTrip() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "fcsnapshot-archive-\(UUID().uuidString)")
+        let other = FileManager.default.temporaryDirectory.appending(path: "fcsnapshot-archive2-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir); try? FileManager.default.removeItem(at: other) }
+        let store = SnapshotStore(root: dir, timeZone: utc)
+        let image = FileManager.default.temporaryDirectory.appending(path: "img-\(UUID().uuidString).bin")
+        let bytes = Data([1, 2, 3, 4])
+        try bytes.write(to: image)
+        var sidecar = sampleSidecar(label: "share me")
+        sidecar.sha256 = FlashImage.sha256(of: bytes)
+        let snapshot = try await store.save(SnapshotDraft(sidecar: sidecar, imageFile: image, diff: "set a = 1\n", dump: "# dump\n"))
+
+        let file = dir.appending(path: "shared.fcsnap")
+        try await SnapshotArchive.export(snapshot, to: file)
+        #expect(FileManager.default.fileExists(atPath: file.path))
+
+        let otherStore = SnapshotStore(root: other, timeZone: utc)
+        let imported = try await SnapshotArchive.importArchive(file, into: otherStore, group: "friends")
+        #expect(imported.group == "friends")
+        #expect(imported.sidecar == snapshot.sidecar)
+        #expect(try Data(contentsOf: try #require(imported.imageURL)) == bytes)
+        #expect(try String(contentsOf: imported.diffURL, encoding: .utf8) == "set a = 1\n")
+        // Importing again doesn't overwrite: it gets a new name.
+        let again = try await SnapshotArchive.importArchive(file, into: otherStore, group: "friends")
+        #expect(again.baseName != imported.baseName)
+    }
+
+    @Test func damagedImageIsRejected() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "fcsnapshot-archive-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SnapshotStore(root: dir, timeZone: utc)
+        let image = FileManager.default.temporaryDirectory.appending(path: "img-\(UUID().uuidString).bin")
+        try Data([1, 2, 3]).write(to: image)
+        let snapshot = try await store.save(SnapshotDraft(sidecar: sampleSidecar(), imageFile: image, diff: "", dump: ""))  // sha "aaaa…" won't match
+        let file = dir.appending(path: "bad.fcsnap")
+        try await SnapshotArchive.export(snapshot, to: file)
+        await #expect { _ = try await SnapshotArchive.importArchive(file, into: store, group: nil) }
+            throws: { ($0 as? FCError)?.kind == .checksumMismatch }
+    }
+}
+
+@Suite("Checking the library")
+struct LibraryCheckTests {
+    @Test func findsDamagedMissingAndUnreadableSnapshots() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "fcsnapshot-check-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SnapshotStore(root: dir, timeZone: utc)
+
+        func full(_ label: String) async throws -> Snapshot {
+            let image = FileManager.default.temporaryDirectory.appending(path: "img-\(UUID().uuidString).bin")
+            let bytes = Data(repeating: 7, count: 16)
+            try bytes.write(to: image)
+            var sidecar = sampleSidecar(label: label, size: 16)
+            sidecar.sha256 = FlashImage.sha256(of: bytes)
+            return try await store.save(SnapshotDraft(sidecar: sidecar, imageFile: image, diff: "set a = 1\n", dump: "#\n"))
+        }
+        let good = try await full("good")
+        let damaged = try await full("damaged")
+        let missing = try await full("missing")
+        _ = good
+        try Data(repeating: 8, count: 16).write(to: try #require(damaged.imageURL))
+        try FileManager.default.removeItem(at: try #require(missing.imageURL))
+        try Data("{".utf8).write(to: dir.appending(path: "broken.json"))
+
+        let report = try await store.check()
+        #expect(report.checked == 3)
+        #expect(report.issues.count == 3)
+        #expect(report.issues.contains { $0.name == damaged.baseName && $0.message.contains("SHA-256") })
+        #expect(report.issues.contains { $0.name == missing.baseName && $0.message.contains("missing") })
+        #expect(report.issues.contains { $0.name == "broken" })
+    }
+
+    @Test func healthyLibrary() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "fcsnapshot-check-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SnapshotStore(root: dir, timeZone: utc)
+        _ = try await store.save(SnapshotDraft(sidecar: sampleSidecar(kind: .settingsOnly), imageFile: nil, diff: "x", dump: "y"))
+        #expect(try await store.check().isHealthy)
+    }
+}

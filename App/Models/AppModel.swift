@@ -68,6 +68,19 @@ final class AppModel {
         }
     }
     var showLog: Bool { didSet { UserDefaults.standard.set(showLog, forKey: "showLog") } }
+    /// Use the built-in DFU implementation instead of dfu-util (experimental).
+    var useNativeDFU: Bool {
+        didSet {
+            UserDefaults.standard.set(useNativeDFU, forKey: "useNativeDFU")
+            refreshTools()
+        }
+    }
+    /// Show the menu bar helper.
+    var showMenuBarExtra: Bool { didSet { UserDefaults.standard.set(showMenuBarExtra, forKey: "showMenuBarExtra") } }
+    /// Save the board's current state into the "Auto" folder before every restore.
+    var safetyBackup: Bool { didSet { UserDefaults.standard.set(safetyBackup, forKey: "safetyBackup") } }
+    /// Firmware restores: the safety backup also reads the board's flash.
+    var safetyBackupReadsFlash: Bool { didSet { UserDefaults.standard.set(safetyBackupReadsFlash, forKey: "safetyBackupReadsFlash") } }
 
     // MARK: Library
 
@@ -113,6 +126,10 @@ final class AppModel {
         toolDirectory = defaults.string(forKey: "toolDirectory").map { URL(filePath: $0) }
         simulationEnabled = defaults.bool(forKey: "simulationEnabled")
         showLog = defaults.bool(forKey: "showLog")
+        safetyBackup = defaults.object(forKey: "safetyBackup") as? Bool ?? false
+        showMenuBarExtra = defaults.object(forKey: "showMenuBarExtra") as? Bool ?? true
+        useNativeDFU = defaults.bool(forKey: "useNativeDFU")
+        safetyBackupReadsFlash = defaults.object(forKey: "safetyBackupReadsFlash") as? Bool ?? true
         realDevices = IOKitDeviceSource(log: log.activityLog)
         environment = RealHardwareEnvironment(devices: realDevices, tools: ToolLocator())
         refreshTools()
@@ -392,7 +409,8 @@ final class AppModel {
             environment = SimulatedHardwareEnvironment(hub: simulationHub)
             log.info("Simulation mode on: real USB devices are hidden")
         } else {
-            environment = RealHardwareEnvironment(devices: realDevices, tools: ToolLocator(customDirectory: toolDirectory))
+            environment = RealHardwareEnvironment(devices: realDevices, tools: ToolLocator(customDirectory: toolDirectory),
+                                                  useNativeDFU: useNativeDFU)
         }
         let source = environment.devices
         monitorTask = Task { [weak self] in
@@ -484,6 +502,64 @@ final class AppModel {
         }
     }
 
+    // MARK: - Check Library
+
+    enum LibraryCheckState {
+        case running(Double)
+        case done(LibraryCheckReport)
+        case failed(FCError)
+    }
+
+    var libraryCheck: LibraryCheckState?
+
+    func checkLibrary() {
+        guard let store else { return }
+        libraryCheck = .running(0)
+        Task {
+            do {
+                let report = try await store.check { value in
+                    Task { @MainActor [weak self] in
+                        if case .running? = self?.libraryCheck { self?.libraryCheck = .running(value) }
+                    }
+                }
+                libraryCheck = .done(report)
+                log.info("Library check: \(report.checked) checked, \(report.issues.count) problem(s)")
+            } catch {
+                libraryCheck = .failed(FCError.wrap(error))
+            }
+        }
+    }
+
+    // MARK: - Compare with the connected board
+
+    struct LiveComparison: Identifiable {
+        let id = UUID()
+        let left: CompareSide
+        let right: CompareSide
+    }
+
+    var liveComparison: LiveComparison?
+    private(set) var isReadingBoard = false
+
+    var canCompareWithBoard: Bool { !isBusy && selectedSnapshot != nil && selectedIdentity != nil }
+
+    /// Reads the board's current settings and compares them with the selected snapshot.
+    func compareWithBoard() {
+        guard canCompareWithBoard, let snapshot = selectedSnapshot, case .firmware(let port, _) = selectedBoard else { return }
+        isReadingBoard = true
+        let reader = BoardSettingsReader(environment: environment, matrix: matrix, log: log.activityLog)
+        Task {
+            defer { isReadingBoard = false }
+            do {
+                let (identity, diff) = try await reader.read(port: port)
+                liveComparison = LiveComparison(left: CompareSide(snapshot: snapshot),
+                                                right: CompareSide(board: identity, diff: diff, readAt: Date()))
+            } catch {
+                presentedError = FCError(.protocolError, title: "Couldn't read the board's settings", message: FCError.wrap(error).message)
+            }
+        }
+    }
+
     // MARK: - Import existing settings files
 
     var pendingImport: PendingImport?
@@ -498,10 +574,53 @@ final class AppModel {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [.plainText, .text, .data]
+        panel.allowsMultipleSelection = true
         panel.prompt = "Import"
-        panel.message = "Choose a diff all or dump all file saved from the Betaflight or INAV CLI."
+        panel.message = "Choose a .fcsnap snapshot file, or a diff all / dump all file saved from the Betaflight or INAV CLI."
+        guard panel.runModal() == .OK else { return }
+        importFiles(panel.urls)
+    }
+
+    /// Imports `.fcsnap` snapshot files directly, and opens the import sheet for a settings text file.
+    func importFiles(_ urls: [URL]) {
+        guard let store else {
+            presentedError = FCError(.fileError, title: "No library folder", message: "Choose a library folder first, then open the file again.")
+            return
+        }
+        let archives = urls.filter { $0.pathExtension.lowercased() == SnapshotArchive.fileExtension }
+        if let text = urls.first(where: { $0.pathExtension.lowercased() != SnapshotArchive.fileExtension }) {
+            prepareImport(text)
+        }
+        guard !archives.isEmpty else { return }
+        let group = defaultGroupForNew
+        Task {
+            var imported: [URL] = []
+            for url in archives {
+                do {
+                    imported.append(try await SnapshotArchive.importArchive(url, into: store, group: group).id)
+                    log.info("Imported \(url.lastPathComponent)")
+                } catch {
+                    presentedError = FCError.wrap(error)
+                }
+            }
+            reloadLibrary()
+            if !imported.isEmpty { selection = Set(imported) }
+        }
+    }
+
+    func exportSnapshot(_ snapshot: Snapshot) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = snapshot.baseName + "." + SnapshotArchive.fileExtension
+        panel.message = "Save the snapshot as one file to share or archive. FC Snapshot opens it with a double-click."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        prepareImport(url)
+        Task {
+            do {
+                try await SnapshotArchive.export(snapshot, to: url)
+                log.info("Exported \(snapshot.baseName) to \(url.path)")
+            } catch {
+                presentedError = FCError.wrap(error)
+            }
+        }
     }
 
     /// Reads a settings file and opens the import sheet (also used for drag and drop).
@@ -572,7 +691,7 @@ final class AppModel {
             .map { URL(filePath: $0) }
             .first { FileManager.default.isExecutableFile(atPath: $0.path) }
         if !simulationEnabled, monitorTask != nil {
-            environment = RealHardwareEnvironment(devices: realDevices, tools: locator)
+            environment = RealHardwareEnvironment(devices: realDevices, tools: locator, useNativeDFU: useNativeDFU)
         }
     }
 
@@ -582,11 +701,19 @@ final class AppModel {
         return tool
     }
 
-    var missingTools: [ExternalTool] { ExternalTool.allCases.filter { toolPaths[$0] == nil } }
+    /// Tools still needed: dfu-util isn't when the built-in DFU is on.
+    var missingTools: [ExternalTool] {
+        ExternalTool.allCases.filter { toolPaths[$0] == nil && !(useNativeDFU && $0 == .dfuUtil) }
+    }
 
     /// The tool a board will need for a full snapshot/restore, if any.
     func requiredTool(for board: ConnectedBoard) -> ExternalTool? {
         if simulationEnabled { return nil }
+        let tool = requiredToolIgnoringNative(for: board)
+        return useNativeDFU && tool == .dfuUtil ? nil : tool
+    }
+
+    private func requiredToolIgnoringNative(for board: ConnectedBoard) -> ExternalTool? {
         if let family = boardStatus[board.id]?.family { return family.backend.tool }
         switch board {
         case .bootloader(_, let backend, _): return backend?.tool
@@ -608,7 +735,7 @@ final class AppModel {
 
     // MARK: - Operations
 
-    var isBusy: Bool { operation.map { !$0.isFinished } ?? false }
+    var isBusy: Bool { (operation.map { !$0.isFinished } ?? false) || isReadingBoard }
 
     /// What the app knew about the board before the app rebooted it into DFU. Names a flash-only backup and
     /// lets a firmware restore check the board name. Cleared when the board is unplugged.
@@ -616,7 +743,7 @@ final class AppModel {
     /// The board's own settings, read when the app put it into DFU (for "Restore Firmware Only").
     private(set) var keptSettings: KeptSettings?
 
-    private var selectedIdentity: FirmwareIdentity? {
+    var selectedIdentity: FirmwareIdentity? {
         guard case .firmware = selectedBoard else { return nil }
         return selectedBoardStatus?.identity
     }
@@ -723,9 +850,30 @@ final class AppModel {
         restoreSettings()
     }
 
+    /// The safety backup the user ticked in the restore confirmation (asked after confirming).
+    private func safetyProvider(for op: OperationModel) -> SafetyBackupProvider? {
+        guard let store else { return nil }
+        let readFlash = safetyBackupReadsFlash
+        let version = appVersion
+        return { [weak op] in
+            await MainActor.run {
+                guard op?.wantsSafetyBackup == true else { return nil }
+                return SafetyBackupOptions(store: store, readFlash: readFlash, appVersion: version)
+            }
+        }
+    }
+
+    /// Adds the (optional) safety backup step before `step`.
+    private func withSafety(_ steps: [WorkflowStep], before step: WorkflowStep) -> [WorkflowStep] {
+        guard let index = steps.firstIndex(of: step) else { return steps }
+        var result = steps
+        result.insert(.safetyBackup, at: index)
+        return result
+    }
+
     func restoreSettings() {
         guard canRestoreSettings, let snapshot = selectedSnapshot, case .firmware(let port, _) = selectedBoard else { return }
-        let op = makeOperation(kind: .applySettings, steps: WorkflowStep.settingsRestoreSteps)
+        let op = makeOperation(kind: .applySettings, steps: withSafety(WorkflowStep.settingsRestoreSteps, before: .applySettings))
         op.snapshot = snapshot
         operation = op
         runSettingsRestore(op, snapshot: snapshot, port: port)
@@ -749,7 +897,7 @@ final class AppModel {
     func restoreFirmwareOnly() {
         guard canRestoreFirmwareOnly, let snapshot = selectedSnapshot, let board = selectedBoard, let kept = keptSettings else { return }
         guard ensureTool(for: board) else { return }
-        let op = makeOperation(kind: .restore, steps: WorkflowStep.firmwareOnlyRestoreSteps)
+        let op = makeOperation(kind: .restore, steps: withSafety(WorkflowStep.firmwareOnlyRestoreSteps, before: .writeFlash))
         op.snapshot = snapshot
         op.keepsSettings = true
         operation = op
@@ -759,7 +907,7 @@ final class AppModel {
     func restoreFirmware() {
         guard canRestoreFirmware, let snapshot = selectedSnapshot, let board = selectedBoard else { return }
         guard ensureTool(for: board) else { return }
-        let op = makeOperation(kind: .restore, steps: WorkflowStep.firmwareRestoreSteps)
+        let op = makeOperation(kind: .restore, steps: withSafety(WorkflowStep.firmwareRestoreSteps, before: .writeFlash))
         op.snapshot = snapshot
         operation = op
         runRestore(op, snapshot: snapshot, board: board)
@@ -770,10 +918,12 @@ final class AppModel {
         let prompt = op.promptHandler()
         let ask = askBeforeDFU
         let known = identityBeforeDFU
+        op.wantsSafetyBackup = safetyBackup
+        let safety = safetyProvider(for: op)
         op.task = Task {
             do {
                 let result = try await workflow.run(snapshot: snapshot, board: board, askBeforeBootloader: ask,
-                                                    knownIdentity: known, keepSettings: keep, prompt: prompt)
+                                                    knownIdentity: known, keepSettings: keep, safety: safety, prompt: prompt)
                 if result.matchesSnapshot {
                     if keep != nil {
                         op.rejectedSettings = result.rejectedSettings
@@ -805,7 +955,7 @@ final class AppModel {
                                      message: "Connect the board in bootloader mode (hold BOOT while plugging in), then retry.")
             return
         }
-        let retry = makeOperation(kind: .restore, steps: WorkflowStep.firmwareRestoreSteps)
+        let retry = makeOperation(kind: .restore, steps: withSafety(WorkflowStep.firmwareRestoreSteps, before: .writeFlash))
         retry.snapshot = snapshot
         operation = retry
         runRestore(retry, snapshot: snapshot, board: board)
@@ -815,10 +965,13 @@ final class AppModel {
         let workflow = SettingsRestoreWorkflow(environment: environment, matrix: matrix, log: log.activityLog, events: op.eventHandler())
         let prompt = op.promptHandler()
         let diff = (try? String(contentsOf: snapshot.settingsURL, encoding: .utf8)) ?? ""
+        op.wantsSafetyBackup = safetyBackup
+        let safety = safetyProvider(for: op)
         op.task = Task {
             do {
-                let rejected = try await workflow.run(diff: diff, sidecar: snapshot.sidecar, port: port, prompt: prompt)
+                let rejected = try await workflow.run(diff: diff, sidecar: snapshot.sidecar, port: port, safety: safety, prompt: prompt)
                 op.rejectedSettings = rejected
+                reloadLibrary()
                 op.succeed(rejected.isEmpty ? "All settings were applied and saved." : "Settings saved; \(rejected.count) line(s) were rejected by the firmware.")
             } catch {
                 op.fail(FCError.wrap(error))

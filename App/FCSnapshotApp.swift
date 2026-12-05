@@ -1,14 +1,36 @@
 import FCKit
 import SwiftUI
 
+/// Receives files opened from Finder (double-clicked `.fcsnap` files).
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var model: AppModel? {
+        didSet { flush() }
+    }
+    private var pending: [URL] = []
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        pending += urls
+        flush()
+    }
+
+    private func flush() {
+        guard let model, !pending.isEmpty else { return }
+        let urls = pending
+        pending = []
+        MainActor.assumeIsolated { model.importFiles(urls) }
+    }
+}
+
 @main
 struct FCSnapshotApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel()
 
     var body: some Scene {
         Window("FC Snapshot", id: "main") {
             ContentView()
                 .environment(model)
+                .onAppear { appDelegate.model = model }
         }
         .defaultSize(width: 1240, height: 780)
         .commands { AppCommands(model: model) }
@@ -17,6 +39,15 @@ struct FCSnapshotApp: App {
             SettingsView()
                 .environment(model)
         }
+
+        MenuBarExtra(isInserted: Binding(get: { model.showMenuBarExtra }, set: { model.showMenuBarExtra = $0 })) {
+            MenuBarContent()
+                .environment(model)
+        } label: {
+            MenuBarLabel()
+                .environment(model)
+        }
+        .menuBarExtraStyle(.menu)
     }
 }
 
@@ -42,8 +73,13 @@ struct AppCommands: Commands {
                 .keyboardShortcut("r", modifiers: [.command, .option, .shift])
                 .disabled(!model.canRestoreFirmwareOnly)
             Divider()
-            Button("Import Settings File…") { model.chooseSettingsFileToImport() }
+            Button("Import…") { model.chooseSettingsFileToImport() }
                 .keyboardShortcut("i")
+                .disabled(model.libraryURL == nil)
+            Button("Export Snapshot…") { if let s = model.selectedSnapshot { model.exportSnapshot(s) } }
+                .keyboardShortcut("e")
+                .disabled(model.selectedSnapshot == nil)
+            Button("Check Library…") { model.checkLibrary() }
                 .disabled(model.libraryURL == nil)
             Button("Choose Library Folder…") { model.chooseLibraryFolder() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
