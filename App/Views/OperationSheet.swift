@@ -6,6 +6,7 @@ struct OperationSheet: View {
     @Environment(AppModel.self) private var model
     @Bindable var operation: OperationModel
     @State private var confirmCancelWrite = false
+    @State private var showLog = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -23,6 +24,13 @@ struct OperationSheet: View {
                     }
                 }
                 result
+            }
+            if showLog {
+                LogEntriesView()
+                    .frame(height: 180)
+                    .background(.quaternary.opacity(0.3), in: .rect(cornerRadius: 8))
+                    .clipShape(.rect(cornerRadius: 8))
+                    .transition(.opacity)
             }
             footer
         }
@@ -170,7 +178,7 @@ struct OperationSheet: View {
 
     private var footer: some View {
         HStack {
-            Button("Show Log") { model.showLog = true }
+            Button(showLog ? "Hide Log" : "Show Log") { withAnimation(.snappy) { showLog.toggle() } }
                 .buttonStyle(.link)
             Spacer()
             switch operation.phase {

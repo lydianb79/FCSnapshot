@@ -135,12 +135,12 @@ struct SnapshotRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    VariantBadge(variant: s.variant, compact: true)
-                    Text(s.version).font(.body.weight(.semibold).monospacedDigit())
-                    Text(s.board).font(.body).lineLimit(1)
-                    if !s.label.isEmpty {
-                        Text(s.label).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                    }
+                    VariantBadge(variant: s.variant, compact: true).fixedSize()
+                    Text(s.version).font(.body.weight(.semibold).monospacedDigit()).fixedSize()
+                    Text(s.board).font(.body).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                }
+                if !s.label.isEmpty {
+                    Text(s.label).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
                 HStack(spacing: 8) {
                     Text(s.createdAt, format: .dateTime.year().month(.abbreviated).day().hour().minute())
@@ -149,8 +149,9 @@ struct SnapshotRow: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
             }
-            Spacer()
+            Spacer(minLength: 8)
             if case .incompatible(let reason) = match {
                 Image(systemName: "nosign").foregroundStyle(.secondary).help(reason)
                     .accessibilityLabel("Not compatible: \(reason)")
@@ -158,7 +159,7 @@ struct SnapshotRow: View {
                 Image(systemName: "checkmark.seal.fill").foregroundStyle(s.variant.accent).help("Matches the connected board")
                     .accessibilityLabel("Matches the connected board")
             }
-            KindBadge(kind: s.kind)
+            KindBadge(kind: s.kind).fixedSize()
         }
         .padding(.vertical, 3)
         .opacity(isIncompatible ? 0.45 : 1)

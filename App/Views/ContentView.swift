@@ -11,10 +11,10 @@ struct ContentView: View {
         VStack(spacing: 0) {
             NavigationSplitView(columnVisibility: $columnVisibility) {
                 SidebarView()
-                    .navigationSplitViewColumnWidth(min: 260, ideal: 290, max: 360)
+                    .navigationSplitViewColumnWidth(min: 270, ideal: 300, max: 400)
             } content: {
                 SnapshotListView()
-                    .navigationSplitViewColumnWidth(min: 380, ideal: 460)
+                    .navigationSplitViewColumnWidth(min: 400, ideal: 560, max: 900)
             } detail: {
                 detail
             }
@@ -30,7 +30,8 @@ struct ContentView: View {
             }
         }
         .animation(.snappy, value: model.showLog)
-        .frame(minWidth: 1000, minHeight: 620)
+        .frame(minWidth: 1100, minHeight: 680)
+        .background(FullScreenOnLaunch())
         .sheet(item: Binding(get: { model.operation.flatMap { $0.kind.isCompact ? nil : $0 } }, set: { _ in })) { op in
             OperationSheet(operation: op)
         }
@@ -88,12 +89,19 @@ struct ContentView: View {
             .help("Show or hide the log (⇧⌘L)")
         }
         if model.simulationEnabled {
-            ToolbarItem(placement: .status) {
+            ToolbarSpacer(.fixed)
+            ToolbarItem {
                 Label("Simulation", systemImage: "testtube.2")
                     .labelStyle(.titleAndIcon)
+                    .font(.callout.weight(.semibold))
                     .foregroundStyle(.orange)
+                    .fixedSize()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(.orange.opacity(0.15), in: .capsule)
                     .help("Simulation mode is on — real USB devices are hidden")
             }
+            .sharedBackgroundVisibility(.hidden)
         }
     }
 }
@@ -101,4 +109,21 @@ struct ContentView: View {
 struct IdentifiedError: Identifiable {
     let error: FCError
     var id: String { error.title + error.message }
+}
+
+/// Puts the main window into macOS full screen when the app starts.
+private struct FullScreenOnLaunch: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            guard let window = view.window else { return }
+            window.collectionBehavior.insert(.fullScreenPrimary)
+            if !window.styleMask.contains(.fullScreen) {
+                window.toggleFullScreen(nil)
+            }
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }

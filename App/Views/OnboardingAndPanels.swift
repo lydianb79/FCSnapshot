@@ -167,31 +167,43 @@ struct LogPanel: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             Divider()
-            ScrollViewReader { proxy in
-                List(log.visibleEntries) { entry in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(entry.date, format: .dateTime.hour().minute().second())
-                            .foregroundStyle(.tertiary)
-                        Text(entry.category.rawValue)
-                            .foregroundStyle(color(entry.category))
-                            .frame(width: 72, alignment: .leading)
-                        Text(entry.message)
-                            .foregroundStyle(entry.level >= .warning ? (entry.level == .error ? .red : .orange) : .primary)
-                            .textSelection(.enabled)
-                    }
-                    .font(.system(.caption, design: .monospaced))
-                    .listRowSeparator(.hidden)
-                    .id(entry.id)
-                }
-                .listStyle(.plain)
-                .environment(\.defaultMinListRowHeight, 16)
-                .onChange(of: log.visibleEntries.last?.id) { _, id in
-                    if let id { proxy.scrollTo(id, anchor: .bottom) }
-                }
-            }
+            LogEntriesView()
         }
         .frame(height: 200)
         .background(.background)
+    }
+
+}
+
+/// The scrolling list of log entries, shared by the log panel and the operation sheets.
+struct LogEntriesView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let log = model.log
+        ScrollViewReader { proxy in
+            List(log.visibleEntries) { entry in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(entry.date, format: .dateTime.hour().minute().second())
+                        .foregroundStyle(.tertiary)
+                    Text(entry.category.rawValue)
+                        .foregroundStyle(color(entry.category))
+                        .frame(width: 72, alignment: .leading)
+                    Text(entry.message)
+                        .foregroundStyle(entry.level >= .warning ? (entry.level == .error ? .red : .orange) : .primary)
+                        .textSelection(.enabled)
+                }
+                .font(.system(.caption, design: .monospaced))
+                .listRowSeparator(.hidden)
+                .id(entry.id)
+            }
+            .listStyle(.plain)
+            .environment(\.defaultMinListRowHeight, 16)
+            .onAppear { if let id = log.visibleEntries.last?.id { proxy.scrollTo(id, anchor: .bottom) } }
+            .onChange(of: log.visibleEntries.last?.id) { _, id in
+                if let id { proxy.scrollTo(id, anchor: .bottom) }
+            }
+        }
     }
 
     private func color(_ category: LogCategory) -> Color {

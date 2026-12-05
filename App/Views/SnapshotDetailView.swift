@@ -22,7 +22,7 @@ struct SnapshotDetailView: View {
                 diffViewer
             }
             .padding(20)
-            .frame(maxWidth: 900, alignment: .leading)
+            .frame(maxWidth: 1200, alignment: .leading)
         }
         .task(id: snapshot.id) {
             notes = snapshot.sidecar.notes
