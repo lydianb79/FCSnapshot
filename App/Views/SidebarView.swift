@@ -24,7 +24,7 @@ struct SidebarView: View {
             }
 
             Section("Firmware") {
-                ForEach(FirmwareVariant.allCases, id: \.self) { variant in
+                ForEach(FirmwareVariant.allCases.filter { $0 != .unknown || model.snapshots.contains { s in s.sidecar.variant == .unknown } }, id: \.self) { variant in
                     filterRow(variant.displayName, systemImage: variant.symbol, tint: variant.accent,
                               count: model.snapshots.filter { $0.sidecar.variant == variant }.count,
                               isOn: model.filter.variant == variant) { toggle(\.variant, variant) }

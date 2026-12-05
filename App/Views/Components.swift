@@ -7,6 +7,7 @@ extension FirmwareVariant {
         switch self {
         case .betaflight: Color(red: 1.0, green: 0.68, blue: 0.0)
         case .inav: Color(red: 0.16, green: 0.56, blue: 0.95)
+        case .unknown: .gray
         }
     }
 
@@ -14,6 +15,7 @@ extension FirmwareVariant {
         switch self {
         case .betaflight: "bolt.fill"
         case .inav: "location.north.line.fill"
+        case .unknown: "questionmark.circle"
         }
     }
 }

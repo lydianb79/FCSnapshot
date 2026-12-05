@@ -153,6 +153,7 @@ final class SimulatedFCTransport: SerialTransport, Sendable {
             switch variant {
             case .betaflight: wantsBootloader = mode == 1 || (mode == 4 && profile.hasFlashBootloader)
             case .inav: wantsBootloader = versionBytes[0] >= 9 && mode != 0  // INAV < 9 ignores the payload
+            case .unknown: wantsBootloader = false
             }
             if wantsBootloader {
                 if !profile.ignoresBootloaderRequest { scheduleReboot(to: .bootloader) }

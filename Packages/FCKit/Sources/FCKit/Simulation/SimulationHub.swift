@@ -48,8 +48,8 @@ public final class SimulationHub: DeviceSource, Sendable {
     func reboot(_ id: String, to mode: Mode) {
         closeTransports(id)
         let present = boards.withLock { state -> Bool in
-            guard state[id] != nil else { return false }
-            state[id]!.mode = mode
+            guard let board = state[id] else { return false }
+            state[id]!.mode = board.profile.firmwareBroken ? .bootloader : mode
             return true
         }
         guard present else { return }

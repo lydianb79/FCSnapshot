@@ -410,10 +410,20 @@ final class AppModel {
 
     var isBusy: Bool { operation.map { !$0.isFinished } ?? false }
 
+    /// Firmware running → settings snapshot. DFU mode → full snapshot (firmware + settings).
     var canTakeSnapshot: Bool {
-        guard !isBusy, store != nil, case .firmware = selectedBoard, case .ready = selectedBoardStatus else { return false }
-        return true
+        guard !isBusy, store != nil, let board = selectedBoard else { return false }
+        switch board {
+        case .firmware:
+            if case .ready = selectedBoardStatus { return true }
+            return false
+        case .bootloader(_, let backend, _):
+            return backend == .dfuUtil || backend == .picotool
+        }
     }
+
+    /// What the app knew about the board before the app rebooted it into DFU (names a flash-only snapshot).
+    private(set) var identityBeforeDFU: FirmwareIdentity?
 
     var canRestore: Bool {
         guard !isBusy, let snapshot = selectedSnapshot, let board = selectedBoard else { return false }
@@ -435,27 +445,32 @@ final class AppModel {
 
     /// Opens the snapshot sheet (label + notes first).
     func beginSnapshot() {
-        guard canTakeSnapshot else { return }
+        guard canTakeSnapshot, let board = selectedBoard else { return }
         refreshTools()
-        let op = makeOperation(kind: .snapshot, steps: WorkflowStep.snapshotSteps, startImmediately: false)
-        // Boards that can't be read only offer settings-only.
-        if selectedBoardStatus?.family?.supportsFullSnapshot == false { op.settingsOnly = true }
+        let full = board.isBootloader
+        let op = makeOperation(kind: .snapshot, steps: full ? WorkflowStep.fullSnapshotSteps : WorkflowStep.settingsSnapshotSteps,
+                               startImmediately: false)
+        op.isFullSnapshot = full
         operation = op
     }
 
     func startSnapshot(_ op: OperationModel) {
-        guard let store, case .firmware(let port, _) = selectedBoard else { return }
+        guard let store, let board = selectedBoard else { return }
+        if op.isFullSnapshot && missingToolForSelectedBoard != nil { return }
         op.phase = .running
         let workflow = SnapshotWorkflow(environment: environment, store: store, matrix: matrix, log: log.activityLog, events: op.eventHandler())
-        guard op.settingsOnly || missingToolForSelectedBoard == nil else { return }
-        let options = SnapshotOptions(label: op.label, notes: op.notes, askBeforeBootloader: askBeforeDFU, appVersion: appVersion,
-                                      settingsOnly: op.settingsOnly)
-        let prompt = op.promptHandler()
+        let options = SnapshotOptions(label: op.label, notes: op.notes, appVersion: appVersion, knownIdentity: identityBeforeDFU)
         op.task = Task {
             do {
-                let snapshot = try await workflow.run(port: port, options: options, prompt: prompt)
+                let snapshot: Snapshot
+                switch board {
+                case .firmware(let port, _):
+                    snapshot = try await workflow.runSettings(port: port, options: options)
+                case .bootloader(let device, _, _):
+                    snapshot = try await workflow.runFull(device: device, options: options)
+                }
                 op.resultSnapshot = snapshot
-                op.succeed(snapshot.isFull ? "Full snapshot saved." : "Settings-only snapshot saved.")
+                op.succeed(snapshot.isFull ? "Full snapshot saved: firmware and settings." : "Settings snapshot saved.")
                 reloadLibrary()
                 selection = [snapshot.id]
             } catch {
@@ -463,6 +478,12 @@ final class AppModel {
                 log.append(LogEntry(category: .app, level: .error, message: "Snapshot failed: \(FCError.wrap(error).message)"))
             }
         }
+    }
+
+    /// From the settings-snapshot sheet: switch to DFU mode for a full snapshot instead.
+    func switchToDFUForFullSnapshot() {
+        operation = nil
+        enterDFU()
     }
 
     func beginRestore() {
@@ -538,6 +559,7 @@ final class AppModel {
         let control = BootloaderControl(environment: environment, matrix: matrix, log: log.activityLog, events: op.eventHandler())
         let confirm = askBeforeDFU
         let board = selectedBoardStatus?.identity?.board ?? "the board"
+        let knownIdentity = selectedBoardStatus?.identity
         op.task = Task {
             if confirm, !(await op.ask(.confirmBootloaderReboot(board: board))) {
                 op.fail(.cancelled)
@@ -545,7 +567,8 @@ final class AppModel {
             }
             do {
                 let device = try await control.enter(port: port)
-                op.succeed("Bootloader \(device.usbID) is ready for other flashing tools.")
+                identityBeforeDFU = knownIdentity
+                op.succeed("Bootloader \(device.usbID) is ready. Take a full snapshot now, or flash with other tools.")
             } catch {
                 op.fail(FCError.wrap(error))
             }

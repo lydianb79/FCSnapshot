@@ -2,8 +2,10 @@
 
 A native macOS app that takes a **bit-exact snapshot of a flight controller's entire flash** (firmware + configuration) over USB and restores it later. One click puts the board back exactly as it was, so you can try other Betaflight or INAV versions without the "dump settings → find the exact firmware again → flash → paste the dump" routine.
 
-- Full snapshots: the whole flash image (`.bin`), plus `diff all`, `dump all` and metadata.
-- Settings-only snapshots: chosen in the Take Snapshot sheet when you only want the settings (no DFU reboot), or automatic for boards whose flash can't be read (read-out protection, unsupported bootloader). The app says why.
+- What a snapshot saves depends on the board's mode:
+  - **Firmware running → settings snapshot**: `diff all`, `dump all` and board info. No DFU reboot.
+  - **DFU mode → full snapshot**: the whole flash image (`.bin`), which holds the firmware *and* its settings bit-exact. Afterwards the firmware is started to also save `diff all` / `dump all` as text. If the firmware doesn't start (e.g. broken), the flash image is still saved.
+- Boards whose flash can't be read (read-out protection, unsupported bootloader) get a settings snapshot, and the app says why.
 - Automatic bootloader (DFU) entry and exit, and a manual **Enter DFU / Exit DFU** button.
 - A snapshot library that is just files in a folder you choose (sync with iCloud Drive or Dropbox, or copy it to another Mac).
 
@@ -51,6 +53,8 @@ The app shows these steps itself when a tool is missing, and the Homebrew step o
 FC Snapshot looks in `/opt/homebrew/bin`, `/usr/local/bin`, your `PATH`, and an optional folder set in *Settings ▸ Tools*. If a tool is missing, the app shows install instructions.
 
 ## How bootloader / DFU mode works
+
+The firmware can't hand out a copy of its own flash; only the bootloader can read it. That's why a full snapshot is taken in DFU mode: press **Enter DFU Mode** on the device card (or hold BOOT while plugging in), then **Snapshot**. A restore switches into DFU mode by itself.
 
 Flight controller MCUs have a bootloader that can read and write the flash over USB.
 
@@ -130,7 +134,7 @@ The `.json` sidecar records type, variant, version, git hash, build date, board/
 
 ## Testing without hardware
 
-Turn on *Settings ▸ Testing ▸ Simulation mode*, then use **Device ▸ Connect Simulated Board**. There is a simulated board for every backend: STM32 F4/F7/H7 DFU, SP Racing EXST, AT32, APM32, RP2350/picotool, a settings-only N657, a read-protected F411, a board whose port is busy, and an INAV 7 board that only accepts CLI `dfu`. They answer MSP and the CLI and behave like real bootloaders, including USB re-enumeration. The unit tests run the full snapshot and restore flows against the same simulator.
+Turn on *Settings ▸ Testing ▸ Simulation mode*, then use **Device ▸ Connect Simulated Board**. There is a simulated board for every backend: STM32 F4/F7/H7 DFU, SP Racing EXST, AT32, APM32, RP2350/picotool, a settings-only N657, a read-protected F411, a board whose firmware won't start (stays in DFU), a board whose port is busy, and an INAV 7 board that only accepts CLI `dfu`. They answer MSP and the CLI and behave like real bootloaders, including USB re-enumeration. The unit tests run the full snapshot and restore flows against the same simulator.
 
 ## Architecture
 

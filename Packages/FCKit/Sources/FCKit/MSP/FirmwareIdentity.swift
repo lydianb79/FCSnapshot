@@ -3,11 +3,14 @@ import Foundation
 public enum FirmwareVariant: String, Codable, Sendable, CaseIterable, Hashable {
     case betaflight = "BTFL"
     case inav = "INAV"
+    /// A flash-only snapshot whose firmware never started, so it couldn't be identified.
+    case unknown = "UNKNOWN"
 
     public var displayName: String {
         switch self {
         case .betaflight: "Betaflight"
         case .inav: "INAV"
+        case .unknown: "Unknown firmware"
         }
     }
 }
@@ -56,6 +59,9 @@ public struct FirmwareIdentity: Codable, Sendable, Equatable, Hashable {
     public var buildDateTime: String {
         [buildDate, buildTime].filter { !$0.isEmpty }.joined(separator: " ")
     }
+
+    /// Placeholder for a board whose firmware couldn't be read.
+    public static let unknown = FirmwareIdentity(variant: .unknown, version: "unknown", targetName: "UNKNOWN")
 
     /// Major version number for capability checks (Betaflight calendar versions return the year, e.g. 2026).
     public var majorVersion: Int {

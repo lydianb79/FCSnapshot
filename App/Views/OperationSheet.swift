@@ -82,51 +82,49 @@ struct OperationSheet: View {
     private var snapshotOptions: some View {
         Form {
             Section {
-                Picker("Contents", selection: $operation.settingsOnly) {
-                    Text("Full (firmware + settings)").tag(false)
-                    Text("Settings only").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .disabled(!fullSnapshotPossible)
-                Text(contentsExplanation)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !operation.settingsOnly, let tool = model.missingToolForSelectedBoard {
-                    InlineBanner(systemImage: "wrench.and.screwdriver", title: "\(tool.rawValue) is not installed",
-                                 message: "A full snapshot of this board needs it. Install it with: \(tool.installCommand)",
-                                 actionTitle: "Check Again") { model.refreshTools() }
+                if operation.isFullSnapshot {
+                    Label("Full snapshot: firmware + settings", systemImage: "memorychip.fill")
+                        .font(.headline)
+                        .foregroundStyle(.green)
+                    Text("The board is in DFU mode, so the whole flash is read: the firmware and its settings, bit-exact. Afterwards the firmware is started to also save diff all and dump all as text.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if let tool = model.missingToolForSelectedBoard {
+                        InlineBanner(systemImage: "wrench.and.screwdriver", title: "\(tool.rawValue) is not installed",
+                                     message: "Reading the flash needs it. Install it with: \(tool.installCommand)",
+                                     actionTitle: "Check Again") { model.refreshTools() }
+                    }
+                } else {
+                    Label("Settings snapshot", systemImage: "slider.horizontal.3")
+                        .font(.headline)
+                        .foregroundStyle(.purple)
+                    Text("The firmware is running, so only the settings are saved: diff all, dump all and board info. For firmware + settings, put the board into DFU mode first.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if model.selectedBoardStatus?.family?.supportsFullSnapshot != false {
+                        Button("Enter DFU Mode for a Full Snapshot") { model.switchToDFUForFullSnapshot() }
+                            .controlSize(.small)
+                    }
                 }
             }
             TextField("Label", text: $operation.label, prompt: Text("e.g. before-filter-test"))
             TextField("Notes", text: $operation.notes, prompt: Text("Optional"), axis: .vertical)
                 .lineLimit(3...6)
-            if let identity = model.selectedBoardStatus?.identity {
-                LabeledContent("File name") {
-                    Text(SnapshotNaming.baseName(date: Date(), variant: identity.variant, version: identity.version,
-                                                 board: identity.board, label: operation.label))
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
+            LabeledContent("File name") {
+                Group {
+                    if let identity = model.selectedBoardStatus?.identity {
+                        Text(SnapshotNaming.baseName(date: Date(), variant: identity.variant, version: identity.version,
+                                                     board: identity.board, label: operation.label))
+                    } else {
+                        Text("Named after the firmware once it has been read")
+                    }
                 }
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
             }
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
-        .frame(height: model.missingToolForSelectedBoard != nil && !operation.settingsOnly ? 390 : 320)
-    }
-
-    private var fullSnapshotPossible: Bool {
-        model.selectedBoardStatus?.family?.supportsFullSnapshot != false
-    }
-
-    private var contentsExplanation: String {
-        if !fullSnapshotPossible {
-            return model.selectedBoardStatus?.family?.settingsOnlyReason ?? "This board's flash can't be read."
-        }
-        return operation.settingsOnly
-            ? "Saves diff all, dump all and board info. Quick, and the board isn't rebooted into DFU. Can't restore the firmware."
-            : "Saves the whole flash image plus the settings. The board reboots into DFU and back. Restores bit-exact."
+        .frame(height: operation.isFullSnapshot && model.missingToolForSelectedBoard != nil ? 400 : 330)
     }
 
     private var stepList: some View {
@@ -173,7 +171,7 @@ struct OperationSheet: View {
                 Button("Take Snapshot") { model.startSnapshot(operation) }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.glassProminent)
-                    .disabled(!operation.settingsOnly && model.missingToolForSelectedBoard != nil)
+                    .disabled(operation.isFullSnapshot && model.missingToolForSelectedBoard != nil)
             case .running:
                 Button("Cancel", role: .cancel) { requestCancel() }
                     .keyboardShortcut(.cancelAction)

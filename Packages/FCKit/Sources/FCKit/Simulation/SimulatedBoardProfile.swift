@@ -28,6 +28,8 @@ public struct SimulatedBoardProfile: Sendable, Hashable, Identifiable {
     public var portBusy: Bool = false
     /// Firmware ignores software bootloader requests (exercises the manual-entry guide).
     public var ignoresBootloaderRequest: Bool = false
+    /// The firmware doesn't start: leaving the bootloader leaves the board in the bootloader.
+    public var firmwareBroken: Bool = false
 
     public var gitHash: String { variant == .inav ? "1a2b3c4d" : "a1b2c3d" }
 }
@@ -97,6 +99,13 @@ extension SimulatedBoardProfile {
             hasFlashBootloader: false, normalUSBID: USBID(0x0483, 0x5740), bootloaderUSBID: USBID(0x0483, 0xDF11),
             memoryLayout: "@Internal Flash  /0x08000000/04*016Kg,01*064Kg,03*128Kg", regionName: "Internal Flash",
             startAddress: 0x0800_0000, flashSize: 512 * 1024, readProtected: true),
+        SimulatedBoardProfile(
+            id: "f405-broken", displayName: "F405 board · broken firmware (stays in DFU)", familyID: "stm32f4",
+            variant: .betaflight, versionBytes: [4, 5, 1], version: "4.5.1", apiVersion: [0, 1, 46],
+            targetName: "STM32F405", boardName: "MATEKF405", boardIdentifier: "S405", mcu: nil, reportsMCUInfo: false,
+            hasFlashBootloader: false, normalUSBID: USBID(0x0483, 0x5740), bootloaderUSBID: USBID(0x0483, 0xDF11),
+            memoryLayout: "@Internal Flash  /0x08000000/04*016Kg,01*064Kg,07*128Kg", regionName: "Internal Flash",
+            startAddress: 0x0800_0000, flashSize: 1024 * 1024, firmwareBroken: true),
         SimulatedBoardProfile(
             id: "f722-busy", displayName: "F722 board · port busy (Configurator open)", familyID: "stm32f7",
             variant: .betaflight, versionBytes: [4, 5, 1], version: "4.5.1", apiVersion: [0, 1, 46],

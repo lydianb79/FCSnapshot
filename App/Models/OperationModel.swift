@@ -65,8 +65,8 @@ final class OperationModel: Identifiable {
     // Snapshot options entered before starting.
     var label = ""
     var notes = ""
-    /// Snapshot contents chosen in the sheet: skip the bootloader and flash read.
-    var settingsOnly = false
+    /// Snapshot taken in DFU mode: whole flash (firmware + settings). Otherwise settings only.
+    var isFullSnapshot = false
 
     init(kind: Kind, steps: [WorkflowStep], startImmediately: Bool = true) {
         self.kind = kind

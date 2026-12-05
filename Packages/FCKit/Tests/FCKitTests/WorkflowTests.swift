@@ -67,9 +67,25 @@ struct Rig {
         }
     }
 
-    func snapshot(_ id: String, label: String = "", recorder: Recorder = Recorder()) async throws -> Snapshot {
+    /// Firmware running: settings snapshot.
+    func settingsSnapshot(_ id: String, label: String = "", recorder: Recorder = Recorder()) async throws -> Snapshot {
         let workflow = SnapshotWorkflow(environment: environment, store: store, log: .silent, events: recorder.handler)
-        return try await workflow.run(port: port(id), options: SnapshotOptions(label: label), prompt: recorder.prompt)
+        return try await workflow.runSettings(port: port(id), options: SnapshotOptions(label: label))
+    }
+
+    func bootloaderDevice(_ id: String) -> USBDeviceInfo {
+        hub.current().usbDevices.first { $0.id == "sim:\(id):bl" }!
+    }
+
+    /// Puts the board into DFU mode (as the Enter DFU button would), then takes a full snapshot there.
+    func fullSnapshot(_ id: String, label: String = "", known: FirmwareIdentity? = nil,
+                      recorder: Recorder = Recorder()) async throws -> Snapshot {
+        if hub.mode(of: id) != .bootloader {
+            hub.reboot(id, to: .bootloader)
+            try await waitForMode(id, .bootloader)
+        }
+        let workflow = SnapshotWorkflow(environment: environment, store: store, log: .silent, events: recorder.handler)
+        return try await workflow.runFull(device: bootloaderDevice(id), options: SnapshotOptions(label: label, knownIdentity: known))
     }
 
     func cleanup() { try? FileManager.default.removeItem(at: root) }
@@ -83,7 +99,7 @@ struct WorkflowTests {
         defer { rig.cleanup() }
         let profile = rig.plug(id)
         let recorder = Recorder()
-        let snapshot = try await rig.snapshot(id, label: "test", recorder: recorder)
+        let snapshot = try await rig.fullSnapshot(id, label: "test", recorder: recorder)
 
         #expect(snapshot.sidecar.kind == .full)
         #expect(snapshot.sidecar.mcuFamily == profile.familyID)
@@ -105,7 +121,7 @@ struct WorkflowTests {
         let rig = try Rig()
         defer { rig.cleanup() }
         _ = rig.plug("f722-inav7")
-        let snapshot = try await rig.snapshot("f722-inav7")
+        let snapshot = try await rig.fullSnapshot("f722-inav7")
         #expect(snapshot.sidecar.kind == .full)
         // Family isn't reported by INAV; it was inferred from the DFU layout.
         #expect(snapshot.sidecar.mcu == "STM32F722")
@@ -116,11 +132,10 @@ struct WorkflowTests {
         defer { rig.cleanup() }
         _ = rig.plug("n657-btfl")
         let recorder = Recorder()
-        let snapshot = try await rig.snapshot("n657-btfl", recorder: recorder)
+        let snapshot = try await rig.settingsSnapshot("n657-btfl", recorder: recorder)
         #expect(snapshot.sidecar.kind == .settingsOnly)
         #expect(snapshot.sidecar.settingsOnlyReason?.contains("XSPI") == true)
         #expect(snapshot.imageURL == nil)
-        #expect(recorder.skipped(.readFlash))
         try await rig.waitForMode("n657-btfl", .firmware)
     }
 
@@ -128,8 +143,9 @@ struct WorkflowTests {
         let rig = try Rig()
         defer { rig.cleanup() }
         _ = rig.plug("f411-rdp")
-        let snapshot = try await rig.snapshot("f411-rdp")
+        let snapshot = try await rig.fullSnapshot("f411-rdp")
         #expect(snapshot.sidecar.kind == .settingsOnly)
+        #expect(try String(contentsOf: snapshot.diffURL, encoding: .utf8).contains("set gyro_lpf1_static_hz"))
         #expect(snapshot.sidecar.settingsOnlyReason?.localizedCaseInsensitiveContains("protection") == true)
         #expect(rig.hub.mode(of: "f411-rdp") == .firmware)
     }
@@ -138,43 +154,74 @@ struct WorkflowTests {
         let rig = try Rig()
         defer { rig.cleanup() }
         _ = rig.plug("f722-busy")
-        await #expect { try await rig.snapshot("f722-busy") } throws: { ($0 as? FCError)?.kind == .portBusy }
+        await #expect { try await rig.settingsSnapshot("f722-busy") } throws: { ($0 as? FCError)?.kind == .portBusy }
     }
 
-    @Test func chosenSettingsOnlySkipsBootloader() async throws {
+    @Test func firmwareModeTakesSettingsWithoutDFU() async throws {
         let rig = try Rig()
         defer { rig.cleanup() }
         _ = rig.plug("f405-btfl")
-        let recorder = Recorder()
-        let workflow = SnapshotWorkflow(environment: rig.environment, store: rig.store, log: .silent, events: recorder.handler)
-        let snapshot = try await workflow.run(port: rig.port("f405-btfl"),
-                                              options: SnapshotOptions(askBeforeBootloader: true, settingsOnly: true),
-                                              prompt: recorder.prompt)
+        let modes = Mutex([SimulationHub.Mode]())
+        let watcher = Task {
+            for await snapshot in rig.hub.snapshots() {
+                if snapshot.usbDevices.contains(where: { $0.id == "sim:f405-btfl:bl" }) { modes.withLock { $0.append(.bootloader) } }
+            }
+        }
+        defer { watcher.cancel() }
+        let snapshot = try await rig.settingsSnapshot("f405-btfl")
         #expect(snapshot.sidecar.kind == .settingsOnly)
         #expect(snapshot.imageURL == nil)
-        #expect(snapshot.sidecar.settingsOnlyReason?.contains("chosen") == true)
-        #expect(recorder.prompts.withLock { $0.isEmpty })  // no DFU question
-        #expect(recorder.skipped(.readFlash))
+        #expect(snapshot.sidecar.settingsOnlyReason?.contains("DFU mode") == true)
         #expect(try String(contentsOf: snapshot.diffURL, encoding: .utf8).contains("set gyro_lpf1_static_hz"))
+        #expect(modes.withLock { $0.isEmpty })  // never entered the bootloader
         try await rig.waitForMode("f405-btfl", .firmware)
     }
 
-    @Test func declinedBootloaderRebootGivesSettingsOnly() async throws {
+    @Test func fullSnapshotAfterEnterDFUButton() async throws {
         let rig = try Rig()
         defer { rig.cleanup() }
-        _ = rig.plug("f405-btfl")
-        let recorder = Recorder { _ in false }
-        let workflow = SnapshotWorkflow(environment: rig.environment, store: rig.store, log: .silent, events: recorder.handler)
-        let snapshot = try await workflow.run(port: rig.port("f405-btfl"), options: SnapshotOptions(askBeforeBootloader: true),
-                                              prompt: recorder.prompt)
-        #expect(snapshot.sidecar.kind == .settingsOnly)
+        let profile = rig.plug("at32-inav9")
+        let control = BootloaderControl(environment: rig.environment, log: .silent, events: { _ in })
+        let device = try await control.enter(port: rig.port("at32-inav9"))
+        let workflow = SnapshotWorkflow(environment: rig.environment, store: rig.store, log: .silent, events: { _ in })
+        let snapshot = try await workflow.runFull(device: device, options: SnapshotOptions(knownIdentity: profile.identity))
+        #expect(snapshot.sidecar.kind == .full)
+        #expect(snapshot.sidecar.variant == .inav)
+        #expect(snapshot.sidecar.mcuFamily == "at32f43x")
+        #expect(try String(contentsOf: snapshot.diffURL, encoding: .utf8).contains("set gyro_lpf1_static_hz"))
+        try await rig.waitForMode("at32-inav9", .firmware)
+    }
+
+    @Test func brokenFirmwareStillSavesTheFlash() async throws {
+        let rig = try Rig()
+        defer { rig.cleanup() }
+        let profile = rig.plug("f405-broken", mode: .bootloader)
+        let recorder = Recorder()
+        let snapshot = try await rig.fullSnapshot("f405-broken", known: profile.identity, recorder: recorder)
+        #expect(snapshot.sidecar.kind == .full)
+        #expect(try Data(contentsOf: try #require(snapshot.imageURL)) == rig.hub.flash(of: "f405-broken"))
+        #expect(snapshot.sidecar.board == "MATEKF405")  // named from what the app knew before DFU
+        #expect(try String(contentsOf: snapshot.diffURL, encoding: .utf8).contains("Settings text not available"))
+        #expect(recorder.skipped(.captureSettings))
+        #expect(rig.hub.mode(of: "f405-broken") == .bootloader)
+    }
+
+    @Test func brokenFirmwareWithoutKnownIdentityIsUnknown() async throws {
+        let rig = try Rig()
+        defer { rig.cleanup() }
+        _ = rig.plug("f405-broken", mode: .bootloader)
+        let snapshot = try await rig.fullSnapshot("f405-broken")
+        #expect(snapshot.sidecar.kind == .full)
+        #expect(snapshot.sidecar.variant == .unknown)
+        #expect(snapshot.sidecar.mcuFamily == "stm32f4")  // inferred from the DFU layout
+        #expect(snapshot.baseName.contains("_UNKNOWN_"))
     }
 
     @Test func restoreWritesVerifiesAndRestartsTheSnapshotFirmware() async throws {
         let rig = try Rig()
         defer { rig.cleanup() }
         _ = rig.plug("f405-btfl")
-        let snapshot = try await rig.snapshot("f405-btfl")
+        let snapshot = try await rig.fullSnapshot("f405-btfl")
         let original = rig.hub.flash(of: "f405-btfl")!
 
         // "Flash" other firmware onto the board.
@@ -198,7 +245,7 @@ struct WorkflowTests {
         let rig = try Rig()
         defer { rig.cleanup() }
         _ = rig.plug("rp2350-btfl")
-        let snapshot = try await rig.snapshot("rp2350-btfl")
+        let snapshot = try await rig.fullSnapshot("rp2350-btfl")
         rig.hub.unplug("rp2350-btfl")
         _ = rig.plug("rp2350-btfl", mode: .bootloader)
 
@@ -213,7 +260,7 @@ struct WorkflowTests {
         let rig = try Rig()
         defer { rig.cleanup() }
         _ = rig.plug("h743-btfl2026")
-        let snapshot = try await rig.snapshot("h743-btfl2026")
+        let snapshot = try await rig.fullSnapshot("h743-btfl2026")
         _ = rig.plug("f405-btfl")
         let restore = RestoreWorkflow(environment: rig.environment, log: .silent, events: { _ in })
         await #expect { try await restore.run(snapshot: snapshot, board: rig.board("f405-btfl"), askBeforeBootloader: false, prompt: { _ in true }) }
@@ -225,7 +272,7 @@ struct WorkflowTests {
         let rig = try Rig()
         defer { rig.cleanup() }
         _ = rig.plug("at32-inav9")
-        let snapshot = try await rig.snapshot("at32-inav9")
+        let snapshot = try await rig.fullSnapshot("at32-inav9")
         let restore = RestoreWorkflow(environment: rig.environment, log: .silent, events: { _ in })
         await #expect(throws: FCError.cancelled) {
             try await restore.run(snapshot: snapshot, board: rig.board("at32-inav9"), askBeforeBootloader: false, prompt: { p in
@@ -240,7 +287,7 @@ struct WorkflowTests {
         let rig = try Rig()
         defer { rig.cleanup() }
         _ = rig.plug("f405-btfl")
-        let snapshot = try await rig.snapshot("f405-btfl")
+        let snapshot = try await rig.fullSnapshot("f405-btfl")
         let handle = try FileHandle(forWritingTo: try #require(snapshot.imageURL))
         try handle.seek(toOffset: 10)
         try handle.write(contentsOf: Data([0x00, 0x01]))

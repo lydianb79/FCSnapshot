@@ -59,7 +59,10 @@ public enum WorkflowStep: String, Sendable, CaseIterable, Identifiable, Hashable
         }
     }
 
-    public static let snapshotSteps: [WorkflowStep] = [.identify, .captureSettings, .enterBootloader, .detectBootloader, .readFlash, .restartFirmware, .save]
+    /// Firmware running: settings only.
+    public static let settingsSnapshotSteps: [WorkflowStep] = [.identify, .captureSettings, .restartFirmware, .save]
+    /// DFU mode: flash image (firmware + settings), then the firmware is started to also save diff/dump as text.
+    public static let fullSnapshotSteps: [WorkflowStep] = [.detectBootloader, .readFlash, .restartFirmware, .identify, .captureSettings, .save]
     public static let restoreSteps: [WorkflowStep] = [.verifyImage, .identify, .enterBootloader, .detectBootloader, .checkCompatibility, .confirm, .writeFlash, .verifyFlash, .restartFirmware]
     public static let settingsRestoreSteps: [WorkflowStep] = [.identify, .checkCompatibility, .confirm, .applySettings, .restartFirmware]
 }
@@ -131,6 +134,15 @@ struct WorkflowContext: Sendable {
 
     /// Waits for the firmware's serial port and identifies it.
     func waitForFirmware(family: MCUFamily?, previousPort: String? = nil, timeout: Duration = .seconds(20)) async throws -> FirmwareIdentity {
+        let port = try await waitForFirmwarePort(family: family, previousPort: previousPort, timeout: timeout)
+        let transport = try await openWithRetry(port)
+        let session = FirmwareSession(transport: transport, matrix: matrix, log: log)
+        defer { Task { await session.close() } }
+        return try await session.identify()
+    }
+
+    /// Waits until the firmware's serial port is back and the firmware has had a moment to boot.
+    func waitForFirmwarePort(family: MCUFamily?, previousPort: String? = nil, timeout: Duration = .seconds(20)) async throws -> SerialPortInfo {
         if let previousPort {
             // The firmware is rebooting: let the old port disappear first.
             _ = try? await DeviceWaiter.waitFor(source: environment.devices, timeout: scaled(.seconds(4))) { snapshot -> Bool? in
@@ -141,10 +153,7 @@ struct WorkflowContext: Sendable {
         let port = try await DeviceWaiter.waitForSerialPort(source: environment.devices, usbIDs: ids, timeout: scaled(timeout))
         // Give the firmware a moment to finish booting before talking MSP.
         try await Task.sleep(for: scaled(.milliseconds(700)))
-        let transport = try await openWithRetry(port)
-        let session = FirmwareSession(transport: transport, matrix: matrix, log: log)
-        defer { Task { await session.close() } }
-        return try await session.identify()
+        return port
     }
 
     func openWithRetry(_ port: SerialPortInfo, attempts: Int = 5) async throws -> any SerialTransport {

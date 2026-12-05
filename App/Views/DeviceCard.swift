@@ -190,6 +190,7 @@ struct DeviceCard: View {
 
     /// Take Snapshot and Restore, side by side: the two main actions on the connected board.
     private var snapshotRestoreButtons: some View {
+        VStack(alignment: .leading, spacing: 6) {
         HStack(spacing: 8) {
             Button {
                 model.beginSnapshot()
@@ -200,8 +201,8 @@ struct DeviceCard: View {
             .buttonStyle(.glassProminent)
             .disabled(!model.canTakeSnapshot)
             .help(model.selectedBoard?.isBootloader == true
-                  ? "Snapshots need the firmware running. Exit DFU mode first."
-                  : "Save this board's firmware and settings (⌘N)")
+                  ? "Save the whole flash: firmware + settings (⌘N)"
+                  : "Save this board's settings (⌘N). Enter DFU mode first for firmware + settings.")
 
             Button {
                 model.beginRestore()
@@ -214,6 +215,22 @@ struct DeviceCard: View {
             .help(restoreHelp)
         }
         .controlSize(.large)
+        snapshotCaption
+        }
+    }
+
+    /// Says what Snapshot will save in the current mode.
+    @ViewBuilder
+    private var snapshotCaption: some View {
+        if model.selectedBoard?.isBootloader == true {
+            Label("DFU mode: Snapshot saves firmware + settings.", systemImage: "memorychip.fill")
+                .font(.caption).foregroundStyle(.secondary)
+                .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+        } else {
+            Label("Snapshot saves settings only. Enter DFU mode for firmware + settings.", systemImage: "info.circle")
+                .font(.caption).foregroundStyle(.secondary)
+                .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var restoreHelp: String {
