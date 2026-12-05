@@ -25,12 +25,19 @@ struct AppCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("Take Snapshot") { model.beginSnapshot() }
+            Button("Back Up Settings") { model.backUpSettings() }
                 .keyboardShortcut("n")
-                .disabled(!model.canTakeSnapshot)
-            Button("Restore Snapshot") { model.beginRestore() }
+                .disabled(!model.canBackUpSettings)
+            Button("Restore Settings") { model.restoreSettings() }
                 .keyboardShortcut("r")
-                .disabled(!model.canRestore)
+                .disabled(!model.canRestoreSettings)
+            Divider()
+            Button("Back Up Firmware + Settings") { model.backUpFirmware() }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(!model.canBackUpFirmware)
+            Button("Restore Firmware + Settings") { model.restoreFirmware() }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(!model.canRestoreFirmware)
             Divider()
             Button("Choose Library Folder…") { model.chooseLibraryFolder() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])

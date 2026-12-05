@@ -130,14 +130,26 @@ struct DeviceCard: View {
             }
             .font(.caption)
 
+            actionSection(title: "Settings", systemImage: "slider.horizontal.3", tint: .purple,
+                          backUp: model.backUpSettings, canBackUp: model.canBackUpSettings,
+                          backUpHelp: "Back up this board's settings: diff all, dump all and board info (⌘N)",
+                          restore: model.restoreSettings, canRestore: model.canRestoreSettings,
+                          restoreProblem: model.settingsRestoreProblem,
+                          restoreHelp: "Restore the selected snapshot's settings onto this board (⌘R)")
+
+            Divider().padding(.vertical, 2)
+
             if let family, !family.supportsFullSnapshot {
-                Label("Settings-only snapshots: \(family.name) flash can't be read.", systemImage: "info.circle")
+                Label("Firmware backups aren't possible on \(family.name): its flash can't be read.", systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Label("Firmware + settings are backed up and restored in DFU mode:", systemImage: "memorychip")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             }
-
-            snapshotRestoreButtons
 
             Button {
                 model.enterDFU()
@@ -172,7 +184,14 @@ struct DeviceCard: View {
                 Text("FC Snapshot can't talk to this bootloader. Unplug and replug the board to start the firmware.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            snapshotRestoreButtons
+            actionSection(title: "Firmware + Settings", systemImage: "memorychip.fill", tint: .green,
+                          backUp: model.backUpFirmware, canBackUp: model.canBackUpFirmware,
+                          backUpHelp: "Back up the whole flash: firmware and settings, bit-exact (⇧⌘N)",
+                          restore: model.restoreFirmware, canRestore: model.canRestoreFirmware,
+                          restoreProblem: model.firmwareRestoreProblem,
+                          restoreHelp: "Write the selected snapshot's firmware + settings to this board (⇧⌘R)")
+
+            Divider().padding(.vertical, 2)
 
             Button {
                 model.exitDFU()
@@ -188,54 +207,44 @@ struct DeviceCard: View {
         }
     }
 
-    /// Take Snapshot and Restore, side by side: the two main actions on the connected board.
-    private var snapshotRestoreButtons: some View {
+    /// A titled pair of Back Up / Restore buttons. Explains why Restore is unavailable for the selected snapshot.
+    private func actionSection(title: String, systemImage: String, tint: Color,
+                               backUp: @escaping () -> Void, canBackUp: Bool, backUpHelp: String,
+                               restore: @escaping () -> Void, canRestore: Bool, restoreProblem: String?,
+                               restoreHelp: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-        HStack(spacing: 8) {
-            Button {
-                model.beginSnapshot()
-            } label: {
-                Label("Snapshot", systemImage: "camera.aperture")
-                    .frame(maxWidth: .infinity)
+            Label(title.uppercased(), systemImage: systemImage)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(tint)
+            HStack(spacing: 8) {
+                Button(action: backUp) {
+                    Label("Back Up", systemImage: "square.and.arrow.down")
+                        .frame(maxWidth: .infinity)
+                }
+                .disabled(!canBackUp)
+                .help(backUpHelp)
+                .accessibilityLabel("Back up \(title.lowercased())")
+
+                Button(action: restore) {
+                    Label("Restore", systemImage: "arrow.uturn.backward")
+                        .frame(maxWidth: .infinity)
+                }
+                .disabled(!canRestore)
+                .help(restoreProblem ?? restoreHelp)
+                .accessibilityLabel("Restore \(title.lowercased())")
             }
             .buttonStyle(.glassProminent)
-            .disabled(!model.canTakeSnapshot)
-            .help(model.selectedBoard?.isBootloader == true
-                  ? "Save the whole flash: firmware + settings (⌘N)"
-                  : "Save this board's settings (⌘N). Enter DFU mode first for firmware + settings.")
+            .controlSize(.large)
 
-            Button {
-                model.beginRestore()
-            } label: {
-                Label(model.selectedSnapshot?.isFull == false ? "Apply" : "Restore", systemImage: "arrow.down.doc.fill")
-                    .frame(maxWidth: .infinity)
+            if model.selectedSnapshot == nil {
+                Text("Select a snapshot in the list to restore it.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if let restoreProblem, !model.isBusy {
+                Label(restoreProblem, systemImage: "nosign")
+                    .font(.caption).foregroundStyle(.orange)
+                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             }
-            .buttonStyle(.glassProminent)
-            .disabled(!model.canRestore)
-            .help(restoreHelp)
         }
-        .controlSize(.large)
-        snapshotCaption
-        }
-    }
-
-    /// Says what Snapshot will save in the current mode.
-    @ViewBuilder
-    private var snapshotCaption: some View {
-        if model.selectedBoard?.isBootloader == true {
-            Label("DFU mode: Snapshot saves firmware + settings.", systemImage: "memorychip.fill")
-                .font(.caption).foregroundStyle(.secondary)
-                .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-        } else {
-            Label("Snapshot saves settings only. Enter DFU mode for firmware + settings.", systemImage: "info.circle")
-                .font(.caption).foregroundStyle(.secondary)
-                .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var restoreHelp: String {
-        guard let snapshot = model.selectedSnapshot else { return "Select a snapshot in the list to restore it (⌘R)" }
-        return "Write \(snapshot.baseName) to this board (⌘R)"
     }
 
     private func row(_ title: String, _ value: String) -> some View {

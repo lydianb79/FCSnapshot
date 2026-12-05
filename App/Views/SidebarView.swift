@@ -17,9 +17,9 @@ struct SidebarView: View {
                 filterRow("All Snapshots", systemImage: "tray.full", count: model.snapshots.count, isOn: !model.filter.isActive) {
                     model.filter = LibraryFilter()
                 }
-                filterRow("Full Snapshots", systemImage: "memorychip", count: model.snapshots.filter(\.isFull).count,
+                filterRow("Firmware + Settings", systemImage: "memorychip", count: model.snapshots.filter(\.isFull).count,
                           isOn: model.filter.kind == .full) { toggle(\.kind, .full) }
-                filterRow("Settings Only", systemImage: "slider.horizontal.3", count: model.snapshots.filter { !$0.isFull }.count,
+                filterRow("Settings", systemImage: "slider.horizontal.3", count: model.snapshots.filter { !$0.isFull }.count,
                           isOn: model.filter.kind == .settingsOnly) { toggle(\.kind, .settingsOnly) }
             }
 

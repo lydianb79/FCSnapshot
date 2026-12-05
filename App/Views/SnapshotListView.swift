@@ -32,8 +32,8 @@ struct SnapshotListView: View {
                     Label("No Snapshots Yet", systemImage: "camera.aperture")
                 } description: {
                     Text(model.selectedBoard == nil
-                         ? "Connect a flight controller, then click Snapshot on the device card (⌘N)."
-                         : "Click Snapshot on the device card (⌘N) to save this board's firmware and settings.")
+                         ? "Connect a flight controller, then click Back Up on the device card."
+                         : "Click Back Up on the device card. Settings are backed up while the firmware runs; firmware + settings in DFU mode.")
                 }
             } else if model.filteredSnapshots.isEmpty {
                 ContentUnavailableView.search(text: model.searchText)
@@ -91,12 +91,28 @@ struct SnapshotListView: View {
     @ViewBuilder
     private func contextMenu(for snapshot: Snapshot) -> some View {
         let targets = model.selection.contains(snapshot.id) ? model.selectedSnapshots : [snapshot]
-        Button(snapshot.isFull ? "Restore to Board…" : "Apply Settings to Board…", systemImage: "arrow.down.doc") {
-            model.selection = [snapshot.id]
-            model.beginRestore()
+        let restorable: Bool = {
+            if case .incompatible = model.match(for: snapshot) { return false }
+            return !model.isBusy
+        }()
+        switch model.selectedBoard {
+        case .firmware?:
+            Button("Restore Settings to Board…", systemImage: "slider.horizontal.3") {
+                model.selection = [snapshot.id]
+                model.restoreSettings()
+            }
+            .disabled(!restorable)
+            Divider()
+        case .bootloader?:
+            Button("Restore Firmware + Settings to Board…", systemImage: "memorychip") {
+                model.selection = [snapshot.id]
+                model.restoreFirmware()
+            }
+            .disabled(!restorable)
+            Divider()
+        case nil:
+            EmptyView()
         }
-        .disabled(model.isBusy || model.selectedBoard == nil)
-        Divider()
         Button("Rename Label…", systemImage: "pencil") { renaming = snapshot }
         Button("Duplicate", systemImage: "plus.square.on.square") { model.duplicate(snapshot) }
         Button("Export diff all…", systemImage: "square.and.arrow.up") { model.exportDiff(snapshot) }

@@ -27,10 +27,10 @@ struct PromptView: View {
 
             case .confirmRestore(let plan):
                 RestoreComparisonView(plan: plan)
-                buttons(confirm: "Write Snapshot", role: .destructive)
+                buttons(confirm: "Write Firmware + Settings", role: .destructive)
 
             case .confirmApplySettings(let diff, let warnings):
-                Label("Apply these settings?", systemImage: "slider.horizontal.3").font(.title2.weight(.semibold))
+                Label("Restore these settings?", systemImage: "slider.horizontal.3").font(.title2.weight(.semibold))
                 Text("Each line is sent to the CLI, then `save` stores them and reboots the board.")
                     .foregroundStyle(.secondary)
                 ForEach(warnings, id: \.self) { warning in
@@ -45,7 +45,7 @@ struct PromptView: View {
                 }
                 .frame(minHeight: 200, maxHeight: 320)
                 .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 8))
-                buttons(confirm: "Apply & Save", role: .destructive)
+                buttons(confirm: "Restore & Save", role: .destructive)
             }
         }
         .padding(24)
@@ -72,7 +72,7 @@ struct RestoreComparisonView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("Write this snapshot?", systemImage: "arrow.down.doc").font(.title2.weight(.semibold))
+            Label("Restore firmware + settings?", systemImage: "memorychip").font(.title2.weight(.semibold))
             Text("The whole flash will be replaced. Everything on the board now — firmware and settings — is overwritten.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

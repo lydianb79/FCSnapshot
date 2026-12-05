@@ -177,6 +177,27 @@ struct CompatibilityTests {
         #expect(other.warnings.count == 1)  // version differs (4.5.1 vs 2026.12.1)
     }
 
+    @Test func settingsGoOnlyBackOntoTheSameBoard() {
+        let settings = sampleSidecar(kind: .settingsOnly)
+        #expect(RestoreCompatibility.settingsRestoreProblem(snapshot: settings, identity: identity()) == nil)
+        #expect(RestoreCompatibility.settingsRestoreProblem(snapshot: settings, identity: identity(board: "MATEKF405")) != nil)
+        var inav = identity()
+        inav.variant = .inav
+        #expect(RestoreCompatibility.settingsRestoreProblem(snapshot: settings, identity: inav) != nil)
+        // A full snapshot's settings text can be restored too.
+        #expect(RestoreCompatibility.settingsRestoreProblem(snapshot: sampleSidecar(), identity: identity()) == nil)
+        #expect(RestoreCompatibility.evaluateSettings(snapshot: settings, identity: identity(board: "MATEKF405")).isBlocked)
+    }
+
+    @Test func firmwareRestoreNeedsImageAndMatchingBootloader() {
+        let stm = USBID(0x0483, 0xDF11)
+        #expect(RestoreCompatibility.firmwareRestoreProblem(snapshot: sampleSidecar(), bootloader: stm, families: [f4!]) == nil)
+        #expect(RestoreCompatibility.firmwareRestoreProblem(snapshot: sampleSidecar(kind: .settingsOnly), bootloader: stm, families: [f4!]) != nil)
+        #expect(RestoreCompatibility.firmwareRestoreProblem(snapshot: sampleSidecar(), bootloader: USBID(0x2E3C, 0xDF11), families: []) != nil)
+        let f7 = SupportMatrix.shared.family(id: "stm32f7")!
+        #expect(RestoreCompatibility.firmwareRestoreProblem(snapshot: sampleSidecar(), bootloader: stm, families: [f7]) != nil)
+    }
+
     @Test func libraryMatch() {
         #expect(RestoreCompatibility.match(snapshot: sampleSidecar(), identity: identity(), family: f4) == .sameBoard)
         if case .incompatible = RestoreCompatibility.match(snapshot: sampleSidecar(family: "stm32f7"), identity: identity(), family: f4) {} else {

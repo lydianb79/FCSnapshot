@@ -100,9 +100,37 @@ public enum RestoreCompatibility {
             report.warnings.append("The settings were saved on \(snapshot.version); the board runs \(identity.version). Some settings may be renamed or rejected.")
         }
         if identity.board.caseInsensitiveCompare(snapshot.board) != .orderedSame {
-            report.warnings.append("The settings come from \(snapshot.board); this board is \(identity.board). Pin assignments may not fit.")
+            report.blockers.append("The settings come from \(snapshot.board), but this board is \(identity.board). Settings only go back onto the board they came from.")
         }
         return report
+    }
+
+    /// Why the settings of `snapshot` can't be restored onto the running board, or nil if they can.
+    /// Same board and same firmware type are required; a different version only warns (in the workflow).
+    public static func settingsRestoreProblem(snapshot: SnapshotSidecar, identity: FirmwareIdentity) -> String? {
+        if snapshot.variant == .unknown { return "This snapshot has no settings text (the firmware didn't start when it was taken)." }
+        if snapshot.variant != identity.variant {
+            return "The settings are for \(snapshot.variant.displayName); this board runs \(identity.variant.displayName)."
+        }
+        if identity.board.caseInsensitiveCompare(snapshot.board) != .orderedSame {
+            return "The settings come from \(snapshot.board); this board is \(identity.board)."
+        }
+        return nil
+    }
+
+    /// Why `snapshot` can't be written to the board in DFU mode, or nil if it looks compatible.
+    /// The full check (flash layout from the device) runs again in the restore workflow.
+    public static func firmwareRestoreProblem(snapshot: SnapshotSidecar, bootloader usbID: USBID, families: [MCUFamily]) -> String? {
+        guard snapshot.kind == .full else { return "This snapshot holds settings only, no firmware image." }
+        if let recorded = snapshot.bootloader?.usbID, recorded != usbID {
+            return "The snapshot was taken through bootloader \(recorded); this board's bootloader is \(usbID)."
+        }
+        if let familyID = snapshot.mcuFamily, !families.isEmpty, !families.contains(where: { $0.id == familyID }) {
+            let name = SupportMatrix.shared.family(id: familyID)?.name ?? familyID
+            if families.count == 1 { return "The snapshot is for \(name); this board is \(families[0].name)." }
+            return "The snapshot is for \(name)."
+        }
+        return nil
     }
 
     /// The sector list of the region at `start`, so whitespace and region naming don't cause false mismatches.

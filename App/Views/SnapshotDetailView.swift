@@ -15,7 +15,7 @@ struct SnapshotDetailView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header(s)
                 if let reason = s.settingsOnlyReason, s.kind == .settingsOnly {
-                    InlineBanner(systemImage: "info.circle.fill", title: "Settings-only snapshot", message: reason, tint: .purple)
+                    InlineBanner(systemImage: "info.circle.fill", title: "Settings snapshot", message: reason, tint: .purple)
                 }
                 metadata(s)
                 notesEditor

@@ -39,15 +39,16 @@ struct KindBadge: View {
     let kind: SnapshotKind
 
     var body: some View {
-        Label(kind == .full ? "Full" : "Settings only", systemImage: kind == .full ? "memorychip.fill" : "slider.horizontal.3")
+        Label(kind == .full ? "Firmware + Settings" : "Settings", systemImage: kind == .full ? "memorychip.fill" : "slider.horizontal.3")
             .font(.caption2.weight(.semibold))
             .labelStyle(.titleAndIcon)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .foregroundStyle(kind == .full ? Color.green : Color.purple)
             .background((kind == .full ? Color.green : Color.purple).opacity(0.14), in: .capsule)
-            .help(kind == .full ? "Bit-exact image of the whole flash plus settings" : "Settings only (diff all / dump all), no flash image")
-            .accessibilityLabel(kind == .full ? "Full snapshot" : "Settings-only snapshot")
+            .help(kind == .full ? "Bit-exact image of the whole flash (firmware + settings), plus diff all / dump all"
+                                : "Settings only (diff all / dump all), no firmware image")
+            .accessibilityLabel(kind == .full ? "Firmware and settings snapshot" : "Settings snapshot")
     }
 }
 

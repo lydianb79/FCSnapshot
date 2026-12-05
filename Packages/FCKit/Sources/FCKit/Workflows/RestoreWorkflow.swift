@@ -21,7 +21,10 @@ public struct RestoreWorkflow: Sendable {
         self.context = WorkflowContext(environment: environment, matrix: matrix, log: log, events: events)
     }
 
-    public func run(snapshot: Snapshot, board: ConnectedBoard, askBeforeBootloader: Bool, prompt: PromptHandler) async throws -> RestoreResult {
+    /// - Parameter knownIdentity: what the app knew about the board before it entered DFU mode, so the
+    ///   board name can still be checked when restoring from bootloader mode.
+    public func run(snapshot: Snapshot, board: ConnectedBoard, askBeforeBootloader: Bool, knownIdentity: FirmwareIdentity? = nil,
+                    prompt: PromptHandler) async throws -> RestoreResult {
         let events = context.events
         let sidecar = snapshot.sidecar
         guard sidecar.kind == .full, let image = snapshot.imageURL, let expectedSHA = sidecar.sha256 else {
@@ -71,13 +74,12 @@ public struct RestoreWorkflow: Sendable {
                 throw error
             }
         case .bootloader(let bootloaderDevice, _, _):
-            events(.skipped(.identify, "The board is already in bootloader mode."))
-            events(.skipped(.enterBootloader, "Already in bootloader mode."))
             events(.started(.detectBootloader))
             device = bootloaderDevice
             family = context.matrix.family(id: sidecar.mcuFamily).flatMap {
                 $0.bootloader.usbIDs.contains(bootloaderDevice.usbID) ? $0 : nil
             }
+            identity = knownIdentity
         }
 
         let (backend, target, detectedFamily, _) = try await context.detect(device: device, family: family)

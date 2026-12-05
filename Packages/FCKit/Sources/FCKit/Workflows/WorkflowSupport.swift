@@ -64,6 +64,8 @@ public enum WorkflowStep: String, Sendable, CaseIterable, Identifiable, Hashable
     /// DFU mode: flash image (firmware + settings), then the firmware is started to also save diff/dump as text.
     public static let fullSnapshotSteps: [WorkflowStep] = [.detectBootloader, .readFlash, .restartFirmware, .identify, .captureSettings, .save]
     public static let restoreSteps: [WorkflowStep] = [.verifyImage, .identify, .enterBootloader, .detectBootloader, .checkCompatibility, .confirm, .writeFlash, .verifyFlash, .restartFirmware]
+    /// Restore firmware + settings, starting in DFU mode.
+    public static let firmwareRestoreSteps: [WorkflowStep] = [.verifyImage, .detectBootloader, .checkCompatibility, .confirm, .writeFlash, .verifyFlash, .restartFirmware]
     public static let settingsRestoreSteps: [WorkflowStep] = [.identify, .checkCompatibility, .confirm, .applySettings, .restartFirmware]
 }
 

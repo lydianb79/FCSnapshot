@@ -256,6 +256,21 @@ struct WorkflowTests {
         #expect(recorder.prompts.withLock { $0.contains { if case .overrideWarnings = $0 { true } else { false } } })
     }
 
+    @Test func restoreInDFUWithKnownBoardNeedsNoOverride() async throws {
+        let rig = try Rig()
+        defer { rig.cleanup() }
+        let profile = rig.plug("f405-btfl")
+        let snapshot = try await rig.fullSnapshot("f405-btfl")
+        rig.hub.reboot("f405-btfl", to: .bootloader)
+        try await rig.waitForMode("f405-btfl", .bootloader)
+        let recorder = Recorder()
+        let restore = RestoreWorkflow(environment: rig.environment, log: .silent, events: recorder.handler)
+        let result = try await restore.run(snapshot: snapshot, board: rig.board("f405-btfl"), askBeforeBootloader: false,
+                                           knownIdentity: profile.identity, prompt: recorder.prompt)
+        #expect(result.matchesSnapshot)
+        #expect(!recorder.prompts.withLock { $0.contains { if case .overrideWarnings = $0 { true } else { false } } })
+    }
+
     @Test func restoreToDifferentFamilyIsBlockedBeforeReboot() async throws {
         let rig = try Rig()
         defer { rig.cleanup() }

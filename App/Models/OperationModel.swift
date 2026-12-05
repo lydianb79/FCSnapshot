@@ -10,9 +10,9 @@ final class OperationModel: Identifiable {
 
         var title: String {
             switch self {
-            case .snapshot: "Take Snapshot"
-            case .restore: "Restore Snapshot"
-            case .applySettings: "Apply Settings"
+            case .snapshot: "Back Up"
+            case .restore: "Restore Firmware + Settings"
+            case .applySettings: "Restore Settings"
             case .enterDFU: "Enter DFU Mode"
             case .exitDFU: "Exit DFU Mode"
             }

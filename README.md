@@ -2,9 +2,14 @@
 
 A native macOS app that takes a **bit-exact snapshot of a flight controller's entire flash** (firmware + configuration) over USB and restores it later. One click puts the board back exactly as it was, so you can try other Betaflight or INAV versions without the "dump settings → find the exact firmware again → flash → paste the dump" routine.
 
-- What a snapshot saves depends on the board's mode:
-  - **Firmware running → settings snapshot**: `diff all`, `dump all` and board info. No DFU reboot.
-  - **DFU mode → full snapshot**: the whole flash image (`.bin`), which holds the firmware *and* its settings bit-exact. Afterwards the firmware is started to also save `diff all` / `dump all` as text. If the firmware doesn't start (e.g. broken), the flash image is still saved.
+- Two kinds of backup and restore, each in the board mode where it works:
+
+  | | Firmware running | DFU mode |
+  |---|---|---|
+  | **Settings** | Back Up: `diff all`, `dump all`, board info<br>Restore: pastes `diff all` into the CLI and saves | — |
+  | **Firmware + Settings** | — | Back Up: the whole flash image (`.bin`), firmware *and* settings bit-exact, plus `diff all` / `dump all` as text<br>Restore: writes the image, reads it back and verifies it |
+
+  The device card shows only the actions that work in the current mode. Restore is disabled, with the reason shown, when the selected snapshot doesn't fit the connected board.
 - Boards whose flash can't be read (read-out protection, unsupported bootloader) get a settings snapshot, and the app says why.
 - Automatic bootloader (DFU) entry and exit, and a manual **Enter DFU / Exit DFU** button.
 - A snapshot library that is just files in a folder you choose (sync with iCloud Drive or Dropbox, or copy it to another Mac).
@@ -54,7 +59,7 @@ FC Snapshot looks in `/opt/homebrew/bin`, `/usr/local/bin`, your `PATH`, and an 
 
 ## How bootloader / DFU mode works
 
-The firmware can't hand out a copy of its own flash; only the bootloader can read it. That's why a full snapshot is taken in DFU mode: press **Enter DFU Mode** on the device card (or hold BOOT while plugging in), then **Snapshot**. A restore switches into DFU mode by itself.
+The firmware can't hand out a copy of its own flash; only the bootloader can read it. That's why firmware + settings are backed up and restored in DFU mode: press **Enter DFU Mode** on the device card (or hold BOOT while plugging in), then **Back Up** or **Restore** under *Firmware + Settings*.
 
 Flight controller MCUs have a bootloader that can read and write the flash over USB.
 
@@ -125,8 +130,9 @@ The `.json` sidecar records type, variant, version, git hash, build date, board/
 ## Restore safety
 
 - The `.bin` SHA-256 must match the sidecar.
-- A full image is written only to a board with the **same MCU family, bootloader backend and USB ID, flash start address, size and sector layout**. Anything else is blocked.
-- A different board/target name, or a board that is already in bootloader mode (so its name can't be read), needs an explicit override.
+- **Settings** are restored only onto the **same board** (board name) with the **same firmware type**. A different firmware version shows a warning first.
+- A firmware image is written only to a board with the **same MCU family, bootloader backend and USB ID, flash start address, size and sector layout**. Anything else is blocked.
+- A different board/target name needs an explicit override. So does a board whose name the app couldn't see, for example one plugged in already in DFU mode. When the app put the board into DFU mode itself, it remembers the name.
 - A confirmation sheet shows *board now → snapshot* side by side.
 - After writing, the flash is read back and its SHA-256 verified, then the firmware is started and its variant/version checked over MSP.
 - If writing fails, the board stays in bootloader mode: **Retry** works from there, and the app shows the exact manual recovery command (`dfu-util … :leave -D …` or `picotool load …`).

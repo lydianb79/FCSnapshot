@@ -51,13 +51,22 @@ struct OperationSheet: View {
                 .contentTransition(.symbolEffect(.replace))
                 .accessibilityHidden(true)
             VStack(alignment: .leading) {
-                Text(operation.kind.title).font(.title2.weight(.semibold))
+                Text(title).font(.title2.weight(.semibold))
                 if let snapshot = operation.snapshot {
                     Text(snapshot.baseName).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 } else if let identity = model.selectedBoardStatus?.identity {
                     Text("\(identity.variant.displayName) \(identity.version) · \(identity.board)").font(.caption).foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+
+    private var title: String {
+        switch operation.kind {
+        case .snapshot: operation.isFullSnapshot ? "Back Up Firmware + Settings" : "Back Up Settings"
+        case .restore: "Restore Firmware + Settings"
+        case .applySettings: "Restore Settings"
+        default: operation.kind.title
         }
     }
 
@@ -83,7 +92,7 @@ struct OperationSheet: View {
         Form {
             Section {
                 if operation.isFullSnapshot {
-                    Label("Full snapshot: firmware + settings", systemImage: "memorychip.fill")
+                    Label("Back up firmware + settings", systemImage: "memorychip.fill")
                         .font(.headline)
                         .foregroundStyle(.green)
                     Text("The board is in DFU mode, so the whole flash is read: the firmware and its settings, bit-exact. Afterwards the firmware is started to also save diff all and dump all as text.")
@@ -94,13 +103,13 @@ struct OperationSheet: View {
                                      actionTitle: "Check Again") { model.refreshTools() }
                     }
                 } else {
-                    Label("Settings snapshot", systemImage: "slider.horizontal.3")
+                    Label("Back up settings", systemImage: "slider.horizontal.3")
                         .font(.headline)
                         .foregroundStyle(.purple)
-                    Text("The firmware is running, so only the settings are saved: diff all, dump all and board info. For firmware + settings, put the board into DFU mode first.")
+                    Text("Saves diff all, dump all and board info while the firmware runs. Firmware + settings are backed up in DFU mode.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     if model.selectedBoardStatus?.family?.supportsFullSnapshot != false {
-                        Button("Enter DFU Mode for a Full Snapshot") { model.switchToDFUForFullSnapshot() }
+                        Button("Enter DFU Mode to Back Up Firmware + Settings") { model.switchToDFUForFirmwareBackup() }
                             .controlSize(.small)
                     }
                 }
@@ -168,7 +177,7 @@ struct OperationSheet: View {
             case .configuring:
                 Button("Cancel", role: .cancel) { model.operation = nil }
                     .keyboardShortcut(.cancelAction)
-                Button("Take Snapshot") { model.startSnapshot(operation) }
+                Button("Back Up") { model.startSnapshot(operation) }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.glassProminent)
                     .disabled(operation.isFullSnapshot && model.missingToolForSelectedBoard != nil)

@@ -84,6 +84,7 @@ final class AppModel {
     private(set) var boardStatus: [String: BoardStatus] = [:]
     var selectedBoardID: String?
     private var monitorTask: Task<Void, Never>?
+    private var unplugTask: Task<Void, Never>?
     private let realDevices: IOKitDeviceSource
 
     // MARK: Tools & operations
@@ -186,17 +187,26 @@ final class AppModel {
     var selectedSnapshots: [Snapshot] { snapshots.filter { selection.contains($0.id) } }
     var selectedSnapshot: Snapshot? { selectedSnapshots.count == 1 ? selectedSnapshots.first : nil }
 
+    /// How a library snapshot relates to the connected board in its current mode:
+    /// firmware running → can its settings be restored; DFU mode → can its firmware be restored.
     func match(for snapshot: Snapshot) -> BoardMatch {
-        guard let status = selectedBoardStatus else { return .unknown }
-        switch status {
-        case .ready(let identity, let family):
-            return RestoreCompatibility.match(snapshot: snapshot.sidecar, identity: identity, family: family)
-        case .bootloader(_, let families):
-            guard let id = snapshot.sidecar.mcuFamily else { return .unknown }
-            return families.contains { $0.id == id } ? .compatible : .incompatible("Different bootloader")
-        default:
-            return .unknown
+        if let identity = selectedIdentity {
+            if let problem = RestoreCompatibility.settingsRestoreProblem(snapshot: snapshot.sidecar, identity: identity) {
+                return .incompatible(problem)
+            }
+            return .sameBoard
         }
+        if let (device, _, families) = selectedBootloader {
+            if let problem = RestoreCompatibility.firmwareRestoreProblem(snapshot: snapshot.sidecar, bootloader: device.usbID,
+                                                                         families: families) {
+                return .incompatible(problem)
+            }
+            if let known = identityBeforeDFU, known.board.caseInsensitiveCompare(snapshot.sidecar.board) == .orderedSame {
+                return .sameBoard
+            }
+            return .compatible
+        }
+        return .unknown
     }
 
     // MARK: Library actions
@@ -311,6 +321,15 @@ final class AppModel {
         for id in oldIDs where !newBoards.contains(where: { $0.id == id }) {
             log.info("Disconnected: \(id)", .device)
         }
+        if newBoards.isEmpty && !isBusy && (operation?.kind.isCompact != true) {
+            // Unplugged (not just re-enumerating during a reboot the app started).
+            unplugTask?.cancel()
+            unplugTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                guard let self, !Task.isCancelled, self.boards.isEmpty else { return }
+                self.identityBeforeDFU = nil
+            }
+        }
         if selectedBoardID == nil || !newBoards.contains(where: { $0.id == selectedBoardID }) {
             withAnimation(.snappy) { selectedBoardID = newBoards.first?.id }
         }
@@ -410,44 +429,69 @@ final class AppModel {
 
     var isBusy: Bool { operation.map { !$0.isFinished } ?? false }
 
-    /// Firmware running → settings snapshot. DFU mode → full snapshot (firmware + settings).
-    var canTakeSnapshot: Bool {
-        guard !isBusy, store != nil, let board = selectedBoard else { return false }
-        switch board {
-        case .firmware:
-            if case .ready = selectedBoardStatus { return true }
-            return false
-        case .bootloader(_, let backend, _):
-            return backend == .dfuUtil || backend == .picotool
-        }
-    }
-
-    /// What the app knew about the board before the app rebooted it into DFU (names a flash-only snapshot).
+    /// What the app knew about the board before the app rebooted it into DFU. Names a flash-only backup and
+    /// lets a firmware restore check the board name. Cleared when the board is unplugged.
     private(set) var identityBeforeDFU: FirmwareIdentity?
 
-    var canRestore: Bool {
-        guard !isBusy, let snapshot = selectedSnapshot, let board = selectedBoard else { return false }
-        if snapshot.isFull { return true }
-        if case .firmware = board, case .ready = selectedBoardStatus { return true }
-        return false
+    private var selectedIdentity: FirmwareIdentity? {
+        guard case .firmware = selectedBoard else { return nil }
+        return selectedBoardStatus?.identity
     }
 
-    var canEnterDFU: Bool {
-        guard !isBusy, case .firmware = selectedBoard else { return false }
-        if case .ready = selectedBoardStatus { return true }
-        return false
+    /// The board in DFU mode. Its possible MCU families are narrowed to the board the app saw before
+    /// rebooting it into DFU, because many chips share one bootloader USB ID (e.g. every STM32: 0483:df11).
+    private var selectedBootloader: (USBDeviceInfo, BackendKind?, [MCUFamily])? {
+        guard case .bootloader(let device, let backend, _) = selectedBoard else { return nil }
+        if let known = identityBeforeDFU, let family = matrix.family(for: known), family.bootloader.usbIDs.contains(device.usbID) {
+            return (device, backend, [family])
+        }
+        if case .bootloader(_, let families) = selectedBoardStatus { return (device, backend, families) }
+        return (device, backend, [])
     }
+
+    // Settings: firmware running.
+
+    var canBackUpSettings: Bool { !isBusy && store != nil && selectedIdentity != nil }
+
+    /// Why the selected snapshot's settings can't be restored onto the connected board (nil = they can).
+    var settingsRestoreProblem: String? {
+        guard let identity = selectedIdentity else { return "Settings are restored while the firmware is running." }
+        guard let snapshot = selectedSnapshot else { return "Select a snapshot in the list." }
+        return RestoreCompatibility.settingsRestoreProblem(snapshot: snapshot.sidecar, identity: identity)
+    }
+
+    var canRestoreSettings: Bool { !isBusy && settingsRestoreProblem == nil }
+
+    // Firmware + settings: DFU mode.
+
+    var canBackUpFirmware: Bool {
+        guard !isBusy, store != nil, let (_, backend, _) = selectedBootloader else { return false }
+        return backend == .dfuUtil || backend == .picotool
+    }
+
+    /// Why the selected snapshot can't be written to the board in DFU mode (nil = it can).
+    var firmwareRestoreProblem: String? {
+        guard let (device, backend, families) = selectedBootloader else { return "Firmware is restored in DFU mode." }
+        guard backend == .dfuUtil || backend == .picotool else { return "FC Snapshot can't write through this bootloader." }
+        guard let snapshot = selectedSnapshot else { return "Select a snapshot in the list." }
+        return RestoreCompatibility.firmwareRestoreProblem(snapshot: snapshot.sidecar, bootloader: device.usbID, families: families)
+    }
+
+    var canRestoreFirmware: Bool { !isBusy && firmwareRestoreProblem == nil }
+
+    var canEnterDFU: Bool { !isBusy && selectedIdentity != nil }
 
     var canExitDFU: Bool {
         guard !isBusy, case .bootloader(_, let backend, _) = selectedBoard else { return false }
         return backend != nil && backend != .settingsOnly
     }
 
-    /// Opens the snapshot sheet (label + notes first).
-    func beginSnapshot() {
-        guard canTakeSnapshot, let board = selectedBoard else { return }
+    /// Back up whatever the current mode allows (⌘N / ⇧⌘N are mode specific; this picks the right one).
+    func backUpSettings() { if canBackUpSettings { openBackupSheet(full: false) } }
+    func backUpFirmware() { if canBackUpFirmware { openBackupSheet(full: true) } }
+
+    private func openBackupSheet(full: Bool) {
         refreshTools()
-        let full = board.isBootloader
         let op = makeOperation(kind: .snapshot, steps: full ? WorkflowStep.fullSnapshotSteps : WorkflowStep.settingsSnapshotSteps,
                                startImmediately: false)
         op.isFullSnapshot = full
@@ -470,45 +514,48 @@ final class AppModel {
                     snapshot = try await workflow.runFull(device: device, options: options)
                 }
                 op.resultSnapshot = snapshot
-                op.succeed(snapshot.isFull ? "Full snapshot saved: firmware and settings." : "Settings snapshot saved.")
+                op.succeed(snapshot.isFull ? "Firmware and settings backed up." : "Settings backed up.")
                 reloadLibrary()
                 selection = [snapshot.id]
             } catch {
                 op.fail(FCError.wrap(error))
-                log.append(LogEntry(category: .app, level: .error, message: "Snapshot failed: \(FCError.wrap(error).message)"))
+                log.append(LogEntry(category: .app, level: .error, message: "Backup failed: \(FCError.wrap(error).message)"))
             }
         }
     }
 
-    /// From the settings-snapshot sheet: switch to DFU mode for a full snapshot instead.
-    func switchToDFUForFullSnapshot() {
+    /// From the settings backup sheet: switch to DFU mode to back up firmware + settings instead.
+    func switchToDFUForFirmwareBackup() {
         operation = nil
         enterDFU()
     }
 
-    func beginRestore() {
-        guard canRestore, let snapshot = selectedSnapshot, let board = selectedBoard else { return }
-        if snapshot.isFull {
-            guard ensureTool(for: board) else { return }
-            let op = makeOperation(kind: .restore, steps: WorkflowStep.restoreSteps)
-            op.snapshot = snapshot
-            operation = op
-            runRestore(op, snapshot: snapshot, board: board)
-        } else if case .firmware(let port, _) = board {
-            let op = makeOperation(kind: .applySettings, steps: WorkflowStep.settingsRestoreSteps)
-            op.snapshot = snapshot
-            operation = op
-            runSettingsRestore(op, snapshot: snapshot, port: port)
-        }
+    func restoreSettings() {
+        guard canRestoreSettings, let snapshot = selectedSnapshot, case .firmware(let port, _) = selectedBoard else { return }
+        let op = makeOperation(kind: .applySettings, steps: WorkflowStep.settingsRestoreSteps)
+        op.snapshot = snapshot
+        operation = op
+        runSettingsRestore(op, snapshot: snapshot, port: port)
+    }
+
+    func restoreFirmware() {
+        guard canRestoreFirmware, let snapshot = selectedSnapshot, let board = selectedBoard else { return }
+        guard ensureTool(for: board) else { return }
+        let op = makeOperation(kind: .restore, steps: WorkflowStep.firmwareRestoreSteps)
+        op.snapshot = snapshot
+        operation = op
+        runRestore(op, snapshot: snapshot, board: board)
     }
 
     private func runRestore(_ op: OperationModel, snapshot: Snapshot, board: ConnectedBoard) {
         let workflow = RestoreWorkflow(environment: environment, matrix: matrix, log: log.activityLog, events: op.eventHandler())
         let prompt = op.promptHandler()
         let ask = askBeforeDFU
+        let known = identityBeforeDFU
         op.task = Task {
             do {
-                let result = try await workflow.run(snapshot: snapshot, board: board, askBeforeBootloader: ask, prompt: prompt)
+                let result = try await workflow.run(snapshot: snapshot, board: board, askBeforeBootloader: ask,
+                                                    knownIdentity: known, prompt: prompt)
                 if result.matchesSnapshot {
                     op.succeed("The board runs \(snapshot.sidecar.variant.rawValue) \(snapshot.sidecar.version) from the snapshot again.")
                 } else {
@@ -531,7 +578,7 @@ final class AppModel {
                                      message: "Connect the board in bootloader mode (hold BOOT while plugging in), then retry.")
             return
         }
-        let retry = makeOperation(kind: .restore, steps: WorkflowStep.restoreSteps)
+        let retry = makeOperation(kind: .restore, steps: WorkflowStep.firmwareRestoreSteps)
         retry.snapshot = snapshot
         operation = retry
         runRestore(retry, snapshot: snapshot, board: board)
@@ -568,7 +615,7 @@ final class AppModel {
             do {
                 let device = try await control.enter(port: port)
                 identityBeforeDFU = knownIdentity
-                op.succeed("Bootloader \(device.usbID) is ready. Take a full snapshot now, or flash with other tools.")
+                op.succeed("Bootloader \(device.usbID) is ready. Back up or restore firmware + settings now, or flash with other tools.")
             } catch {
                 op.fail(FCError.wrap(error))
             }
