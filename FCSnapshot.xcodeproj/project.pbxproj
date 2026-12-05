@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		17F00CDB48EBD847FE043F66 /* OperationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 774B1E0DBF7A46BFB46E0AE8 /* OperationSheet.swift */; };
+		184166587AE8BA3CB7564943 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BAE1444383623170F48FFF6 /* Theme.swift */; };
 		1AB9C2ACC56145CD5E9C56FF /* MenuBarContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91664EF5732BAA1393EEC895 /* MenuBarContent.swift */; };
 		1D14D70505C75F11525084BF /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3795CFDD7DC3231E9AFDC47F /* AboutView.swift */; };
 		24535D0A1AA4C427E36062B0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2145A6B53850BC5EE9B9CADE /* Assets.xcassets */; };
@@ -44,6 +45,7 @@
 		7661523AA928EF6660914B28 /* OperationModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OperationModel.swift; sourceTree = "<group>"; };
 		774B1E0DBF7A46BFB46E0AE8 /* OperationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OperationSheet.swift; sourceTree = "<group>"; };
 		79CFCA44D3305FEA5F50592D /* FCSnapshotApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FCSnapshotApp.swift; sourceTree = "<group>"; };
+		7BAE1444383623170F48FFF6 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		91664EF5732BAA1393EEC895 /* MenuBarContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarContent.swift; sourceTree = "<group>"; };
 		A5CE83A40B718E82070FBA1B /* FCSnapshot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FCSnapshot.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B2DC1D34C10235CC952D1E31 /* PromptViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromptViews.swift; sourceTree = "<group>"; };
@@ -92,6 +94,7 @@
 				2E2271411B4F0D66BEC08881 /* AppModel.swift */,
 				DFDF483D6D218D3B0DF93FCF /* LogStore.swift */,
 				7661523AA928EF6660914B28 /* OperationModel.swift */,
+				7BAE1444383623170F48FFF6 /* Theme.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -238,6 +241,7 @@
 				656077FA34FDDE3BD7118FF6 /* SnapshotCompareView.swift in Sources */,
 				F0C481105AAA255E94A4E954 /* SnapshotDetailView.swift in Sources */,
 				E91D68E1CCB9C23FC4E44CB6 /* SnapshotListView.swift in Sources */,
+				184166587AE8BA3CB7564943 /* Theme.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -248,7 +252,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
@@ -278,7 +281,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;

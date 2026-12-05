@@ -38,7 +38,7 @@ struct DeviceCard: View {
         .onChange(of: model.selectedBoardStatus) { _, _ in rememberBoard() }
         .overlay(alignment: .top) {
             // Thin accent line in the firmware's (or DFU) colour.
-            UnevenRoundedRectangle(topLeadingRadius: 14, topTrailingRadius: 14, style: .continuous)
+            UnevenRoundedRectangle(topLeadingRadius: ThemeStore.shared.theme.cornerRadius, topTrailingRadius: ThemeStore.shared.theme.cornerRadius, style: .continuous)
                 .fill(tint)
                 .frame(height: 3)
                 .padding(.horizontal, 0.5)
@@ -49,7 +49,7 @@ struct DeviceCard: View {
     }
 
     private var tint: Color {
-        model.selectedBoardStatus?.identity?.variant.accent ?? (model.selectedBoard?.isBootloader == true ? .orange : .clear)
+        model.selectedBoardStatus?.identity?.variant.accent ?? (model.selectedBoard?.isBootloader == true ? Color.themeAccent : .clear)
     }
 
     private func title(for board: ConnectedBoard) -> String {
@@ -79,7 +79,7 @@ struct DeviceCard: View {
             if model.simulationEnabled {
                 Text("Simulation mode is on: use Device ▸ Connect Simulated Board.")
                     .font(.caption)
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Color.themeAccent)
             }
         }
     }
@@ -92,7 +92,7 @@ struct DeviceCard: View {
         case (.firmware(let port, _), .busy(let error)):
             header(mode: .busy, title: (port.path as NSString).lastPathComponent)
             InlineBanner(systemImage: "lock.fill", title: error.title, message: error.message + " " + (error.recovery ?? ""),
-                         tint: Color.accentColor, actionTitle: "Retry") { model.identify(board) }
+                         tint: Color.themeAccent, actionTitle: "Retry") { model.identify(board) }
         case (.firmware(let port, _), .notResponding(let reason)):
             header(mode: .notResponding, title: (port.path as NSString).lastPathComponent)
             Text(reason).font(.callout).foregroundStyle(Color.subtle).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
@@ -231,7 +231,7 @@ struct DeviceCard: View {
                 Label("Enter DFU Mode", systemImage: "arrow.down.to.line.circle.fill")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.glass).tint(nil)
             .controlSize(.large)
             .disabled(!model.canEnterDFU)
             .help("Reboot the flight controller into its bootloader (⌘D)")
@@ -241,7 +241,7 @@ struct DeviceCard: View {
     private func bootloader(device: USBDeviceInfo, backend: BackendKind?, families: [MCUFamily]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                IconTile(systemImage: "memorychip.fill", tint: Color.accentColor, size: 40)
+                IconTile(systemImage: "memorychip.fill", tint: Color.themeAccent, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.identityBeforeDFU?.board
                          ?? (families.count == 1 ? families[0].name : (families.first?.bootloader.name ?? "Bootloader")))
@@ -256,13 +256,13 @@ struct DeviceCard: View {
                 }
                 Spacer(minLength: 0)
             }
-            modePill(Pill(text: "DFU mode · \(device.usbID)", systemImage: "circle.fill", tint: Color.accentColor))
+            modePill(Pill(text: "DFU mode · \(device.usbID)", systemImage: "circle.fill", tint: Color.themeAccent))
                 .accessibilityLabel("Mode: bootloader")
             if backend == nil || backend == .settingsOnly {
                 Text("FC Snapshot can't talk to this bootloader. Unplug and replug the board to start the firmware.")
                     .font(.callout).foregroundStyle(Color.subtle)
             }
-            actionSection(title: "Firmware + Settings", systemImage: "memorychip.fill", tint: Color.accentColor,
+            actionSection(title: "Firmware + Settings", systemImage: "memorychip.fill", tint: Color.themeAccent,
                           backUp: model.backUpFirmware, canBackUp: model.canBackUpFirmware,
                           backUpHelp: "Back up the whole flash: firmware and settings, bit-exact (⇧⌘N)",
                           restore: model.restoreFirmware, canRestore: model.canRestoreFirmware,
@@ -279,7 +279,7 @@ struct DeviceCard: View {
                 Label("Exit DFU / Reboot to Firmware", systemImage: "arrow.uturn.backward.circle.fill")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.glass).tint(nil)
             .controlSize(.large)
             .disabled(!model.canExitDFU)
             .help("Start the firmware from bootloader mode (⌘D)")
@@ -296,7 +296,7 @@ struct DeviceCard: View {
                 Label("Restore Firmware Only", systemImage: "cpu")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.glass).tint(nil)
             .disabled(!model.canRestoreFirmwareOnly)
             .help(model.firmwareOnlyRestoreProblem
                   ?? "Write the selected snapshot's firmware, then put this board's current settings back")
@@ -336,7 +336,7 @@ struct DeviceCard: View {
                     Label("Restore", systemImage: "arrow.uturn.backward")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.glass).tint(nil)
                 .disabled(!canRestore)
                 .help(restoreProblem ?? restoreHelp)
                 .accessibilityLabel("Restore \(title.lowercased())")
@@ -350,7 +350,7 @@ struct DeviceCard: View {
                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             } else if let restoreProblem, !model.isBusy {
                 Label(restoreProblem, systemImage: "nosign")
-                    .font(.callout).foregroundStyle(Color.accentColor)
+                    .font(.callout).foregroundStyle(Color.themeAccent)
                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             }
         }

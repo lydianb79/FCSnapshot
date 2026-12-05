@@ -2,10 +2,10 @@ import FCKit
 import SwiftUI
 
 extension FirmwareVariant {
-    /// Accent colour per firmware: Betaflight orange, INAV neutral grey.
-    var accent: Color {
+    /// Accent colour per firmware: Betaflight uses the theme accent, INAV the theme's neutral tint.
+    @MainActor var accent: Color {
         switch self {
-        case .betaflight: Color.accentColor
+        case .betaflight: Color.themeAccent
         case .inav: Color.neutralTint
         case .unknown: .gray
         }
@@ -44,8 +44,8 @@ struct KindBadge: View {
             .labelStyle(.titleAndIcon)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .foregroundStyle(kind == .full ? Color.accentColor : Color.neutralTint)
-            .background((kind == .full ? Color.accentColor : Color.neutralTint).opacity(0.14), in: .capsule)
+            .foregroundStyle(kind == .full ? Color.themeAccent : Color.neutralTint)
+            .background((kind == .full ? Color.themeAccent : Color.neutralTint).opacity(0.14), in: .capsule)
             .help(kind == .full ? "Bit-exact image of the whole flash (firmware + settings), plus diff all / dump all"
                                 : "Settings only (diff all / dump all), no firmware image")
             .accessibilityLabel(kind == .full ? "Firmware and settings snapshot" : "Settings snapshot")
@@ -79,9 +79,9 @@ struct ModeBadge: View {
     var color: Color {
         switch mode {
         case .firmware: Color.neutralTint
-        case .bootloader: Color.accentColor
+        case .bootloader: Color.themeAccent
         case .notResponding: .red
-        case .busy: Color.accentColor
+        case .busy: Color.themeAccent
         case .identifying: .secondary
         }
     }
@@ -142,7 +142,7 @@ struct InlineBanner: View {
     let systemImage: String
     let title: String
     let message: String
-    var tint: Color = Color.accentColor
+    var tint: Color = Color.themeAccent
     var actionTitle: String?
     var action: (() -> Void)?
 
@@ -176,32 +176,40 @@ func hex(_ value: UInt32) -> String { String(format: "0x%08X", value) }
 // MARK: - Design system
 
 extension SnapshotKind {
-    var tint: Color { self == .full ? Color.accentColor : Color.neutralTint }
+    @MainActor var tint: Color { self == .full ? Color.themeAccent : Color.neutralTint }
     var symbol: String { self == .full ? "memorychip.fill" : "slider.horizontal.3" }
     var title: String { self == .full ? "Firmware + Settings" : "Settings" }
 }
 
-/// A rounded, gradient-filled square with a white symbol — the app's visual "noun".
+/// A rounded square with a symbol — the app's visual "noun". Its look follows the theme.
 struct IconTile: View {
     let systemImage: String
     let tint: Color
     var size: CGFloat = 36
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-            .fill(LinearGradient(colors: [tint.opacity(0.95), tint.opacity(0.75)], startPoint: .top, endPoint: .bottom))
-            .overlay(
-                RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-                    .strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
-            )
-            .overlay(
-                Image(systemName: systemImage)
-                    .font(.system(size: size * 0.46, weight: .semibold))
-                    .foregroundStyle(.white)
-            )
-            .frame(width: size, height: size)
-            .shadow(color: tint.opacity(0.25), radius: size * 0.08, y: size * 0.04)
-            .accessibilityHidden(true)
+        let theme = ThemeStore.shared.theme
+        let radius = min(size * 0.26, theme.cornerRadius * size / 40 + 2)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        ZStack {
+            switch theme.tileStyle {
+            case .filled:
+                shape.fill(LinearGradient(colors: [tint.opacity(0.95), tint.opacity(0.72)], startPoint: .top, endPoint: .bottom))
+                shape.strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
+            case .soft:
+                shape.fill(tint.opacity(0.18))
+                shape.strokeBorder(tint.opacity(0.35), lineWidth: 0.75)
+            case .outlined:
+                shape.strokeBorder(tint, lineWidth: 1.25)
+            }
+            Image(systemName: systemImage)
+                .font(.system(size: size * 0.46, weight: .semibold))
+                .foregroundStyle(theme.tileStyle == .filled ? Color.white : tint)
+        }
+        .frame(width: size, height: size)
+        .shadow(color: tint.opacity(theme.glow ? 0.55 : (theme.tileStyle == .filled ? 0.25 : 0)),
+                radius: theme.glow ? size * 0.22 : size * 0.08, y: theme.glow ? 0 : size * 0.04)
+        .accessibilityHidden(true)
     }
 }
 
@@ -224,17 +232,26 @@ struct Pill: View {
     }
 }
 
-/// A readable content surface: solid in light and dark mode, with a hairline border.
+/// A readable content surface. Fill, border and corners follow the theme.
 struct CardModifier: ViewModifier {
     var padding: CGFloat = 16
 
     func body(content: Content) -> some View {
+        let theme = ThemeStore.shared.theme
+        let shape = RoundedRectangle(cornerRadius: theme.cornerRadius, style: .continuous)
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.separator.opacity(0.6), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
+            .background {
+                switch theme.cardStyle {
+                case .solid: shape.fill(theme.surface)
+                case .glass: shape.fill(theme.surface).background(.ultraThinMaterial, in: shape)
+                case .outline: shape.fill(Color.white.opacity(0.02))
+                }
+            }
+            .overlay(shape.strokeBorder(theme.cardStyle == .outline ? Color.white.opacity(0.22) : Color.white.opacity(0.08),
+                                        lineWidth: theme.cardStyle == .outline ? 1 : 0.5))
+            .shadow(color: .black.opacity(theme.cardStyle == .outline ? 0 : 0.25), radius: 8, y: 3)
     }
 }
 
@@ -285,13 +302,13 @@ struct Fact: View {
 }
 
 /// Syntax colouring for Betaflight / INAV CLI text.
-enum CLIHighlighter {
+@MainActor enum CLIHighlighter {
     static func highlight(_ text: String, search: String = "") -> AttributedString {
         var result = AttributedString()
         for line in text.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false) {
             var attributed = highlight(line: String(line))
             if !search.isEmpty, line.localizedCaseInsensitiveContains(search) {
-                attributed.backgroundColor = Color.accentColor.opacity(0.3)
+                attributed.backgroundColor = Color.themeAccent.opacity(0.3)
             }
             result += attributed + AttributedString("\n")
         }
@@ -320,10 +337,10 @@ enum CLIHighlighter {
         case "set":
             let parts = rest.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             var a = piece("set ", .secondary) + piece(parts.first ?? "", .primary)
-            if parts.count > 1 { a += piece(" = ", .secondary) + piece(parts[1], Color.accentColor) }
+            if parts.count > 1 { a += piece(" = ", .secondary) + piece(parts[1], Color.themeAccent) }
             return a
         case "feature":
-            return piece("feature ", .secondary) + piece(rest, rest.hasPrefix("-") ? .red : Color.accentColor)
+            return piece("feature ", .secondary) + piece(rest, rest.hasPrefix("-") ? .red : Color.themeAccent)
         case "profile", "rateprofile", "battery_profile", "mixer_profile", "batch":
             return piece(trimmed, .primary, bold: true)
         default:
@@ -339,8 +356,6 @@ extension Color {
     static let subtle = Color.primary.opacity(0.72)
     /// For placeholders and decorations only, never for information.
     static let faint = Color.primary.opacity(0.45)
-    /// Calm neutral used wherever a second tint is needed next to the orange accent.
-    static let neutralTint = Color(white: 0.62)
 }
 
 /// The installed firmware, prominently: "INAV 7.1.2" in the firmware's colour.

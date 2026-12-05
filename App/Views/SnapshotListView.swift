@@ -115,6 +115,7 @@ struct SnapshotListView: View {
         }
         .listStyle(.inset)
         .scrollContentBackground(.hidden)
+        .scrollContentBackground(.hidden)
         .contentMargins(.top, 10, for: .scrollContent)
         .safeAreaInset(edge: .top, spacing: 0) { filterChips }
         .onDeleteCommand { confirmTrash = model.selectedSnapshots }
@@ -217,7 +218,7 @@ struct SnapshotListView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .background(Color.accentColor.opacity(0.15), in: .capsule)
+            .background(Color.themeAccent.opacity(0.15), in: .capsule)
         }
         .buttonStyle(.plain)
         .help("Remove filter")
@@ -299,7 +300,7 @@ struct SnapshotRow: View {
                     if s.editedFrom != nil {
                         Image(systemName: "pencil.circle.fill")
                             .font(.system(size: 13))
-                            .foregroundStyle(.white, Color.accentColor)
+                            .foregroundStyle(.white, Color.themeAccent)
                             .offset(x: 4, y: 4)
                             .help("Edited copy of \(s.editedFrom ?? "")")
                     }

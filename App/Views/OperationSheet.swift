@@ -18,7 +18,7 @@ struct OperationSheet: View {
                 if !operation.warnings.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(operation.warnings, id: \.self) {
-                            Label($0, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Color.accentColor)
+                            Label($0, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Color.themeAccent)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -89,10 +89,10 @@ struct OperationSheet: View {
 
     private var iconColor: Color {
         switch operation.phase {
-        case .succeeded: Color.accentColor
+        case .succeeded: Color.themeAccent
         case .failed: .red
         case .cancelled: .secondary
-        default: .accentColor
+        default: Color.themeAccent
         }
     }
 
@@ -102,7 +102,7 @@ struct OperationSheet: View {
                 if operation.isFullSnapshot {
                     Label("Back up firmware + settings", systemImage: "memorychip.fill")
                         .font(.headline)
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Color.themeAccent)
                     Text("The board is in DFU mode, so the whole flash is read: the firmware and its settings, bit-exact. Afterwards the firmware is started to also save diff all and dump all as text.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     if let tool = model.missingToolForSelectedBoard {
@@ -161,7 +161,7 @@ struct OperationSheet: View {
     private var result: some View {
         switch operation.phase {
         case .succeeded(let message):
-            InlineBanner(systemImage: "checkmark.seal.fill", title: "Done", message: message, tint: Color.accentColor)
+            InlineBanner(systemImage: "checkmark.seal.fill", title: "Done", message: message, tint: Color.themeAccent)
             if !operation.rejectedSettings.isEmpty {
                 DisclosureGroup("Rejected lines (\(operation.rejectedSettings.count))") {
                     Text(operation.rejectedSettings.joined(separator: "\n"))
@@ -247,7 +247,7 @@ struct StepRow: View {
                 switch state.status {
                 case .pending: Image(systemName: "circle").foregroundStyle(.tertiary)
                 case .running: ProgressView().controlSize(.small)
-                case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.themeAccent)
                 case .skipped: Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
                 case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
                 }

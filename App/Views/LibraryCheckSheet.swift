@@ -17,14 +17,14 @@ struct LibraryCheckSheet: View {
                 if report.isHealthy {
                     InlineBanner(systemImage: "checkmark.seal.fill", title: "All good",
                                  message: "\(report.checked) snapshot(s) checked. Every file is present and every firmware image matches its SHA-256.",
-                                 tint: Color.accentColor)
+                                 tint: Color.themeAccent)
                 } else {
                     Text("\(report.checked) snapshot(s) checked, \(report.issues.count) problem(s) found.")
                         .foregroundStyle(.secondary)
                     List(report.issues) { issue in
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: issue.severity == .error ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                                .foregroundStyle(issue.severity == .error ? .red : Color.accentColor)
+                                .foregroundStyle(issue.severity == .error ? .red : Color.themeAccent)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(issue.name).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
                                 Text(issue.message).font(.callout).foregroundStyle(.secondary)

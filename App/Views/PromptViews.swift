@@ -18,7 +18,7 @@ struct PromptView: View {
 
             case .overrideWarnings(let warnings):
                 Label("Check before writing", systemImage: "exclamationmark.triangle.fill")
-                    .font(.title2.weight(.semibold)).foregroundStyle(Color.accentColor)
+                    .font(.title2.weight(.semibold)).foregroundStyle(Color.themeAccent)
                 ForEach(warnings, id: \.self) { warning in
                     Label(warning, systemImage: "exclamationmark.circle").fixedSize(horizontal: false, vertical: true)
                 }
@@ -35,7 +35,7 @@ struct PromptView: View {
                 Text("Each line is sent to the CLI, then `save` stores them and reboots the board.")
                     .foregroundStyle(.secondary)
                 ForEach(warnings, id: \.self) { warning in
-                    Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(Color.accentColor).fixedSize(horizontal: false, vertical: true)
+                    Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(Color.themeAccent).fixedSize(horizontal: false, vertical: true)
                 }
                 ScrollView {
                     Text(diff)
@@ -102,7 +102,7 @@ struct RestoreComparisonView: View {
             }
             if !plan.report.warnings.isEmpty {
                 ForEach(plan.report.warnings, id: \.self) {
-                    Label($0, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Color.accentColor)
+                    Label($0, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Color.themeAccent)
                 }
             }
         }
@@ -224,10 +224,10 @@ struct ManualBootloaderSheet: View {
             RoundedRectangle(cornerRadius: 3).fill(.black.opacity(0.85)).frame(width: 46, height: 46)
                 .overlay(Text("MCU").font(.caption2.weight(.bold)).foregroundStyle(.white.opacity(0.7)))
             VStack(spacing: 2) {
-                Circle().fill(Color.accentColor).frame(width: 18, height: 18)
-                    .overlay(Circle().stroke(Color.accentColor.opacity(0.6), lineWidth: 6).scaleEffect(pulse ? 1.9 : 1).opacity(pulse ? 0 : 1))
+                Circle().fill(Color.themeAccent).frame(width: 18, height: 18)
+                    .overlay(Circle().stroke(Color.themeAccent.opacity(0.6), lineWidth: 6).scaleEffect(pulse ? 1.9 : 1).opacity(pulse ? 0 : 1))
                     .animation(.easeOut(duration: 1.2).repeatForever(autoreverses: false), value: pulse)
-                Text(buttonName).font(.system(size: 9, weight: .bold)).foregroundStyle(Color.accentColor)
+                Text(buttonName).font(.system(size: 9, weight: .bold)).foregroundStyle(Color.themeAccent)
             }
             .offset(x: 38, y: 30)
             RoundedRectangle(cornerRadius: 2).fill(.gray).frame(width: 26, height: 12).offset(y: 75)

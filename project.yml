@@ -30,7 +30,6 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Rock FPV"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         # Not sandboxed: needs raw serial ports and external tools (dfu-util, picotool).
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: NO

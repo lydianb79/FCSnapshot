@@ -23,7 +23,7 @@ struct SnapshotDetailView: View {
                                  message: s.kind == .full
                                     ? "Settings edited from \(original). The firmware image still holds the original settings: after restoring the firmware, apply the edited settings (the app offers this)."
                                     : "Settings edited from \(original). The original is unchanged.",
-                                 tint: Color.accentColor)
+                                 tint: Color.themeAccent)
                 }
                 if let reason = s.settingsOnlyReason, s.kind == .settingsOnly {
                     InlineBanner(systemImage: "info.circle.fill", title: "Settings snapshot", message: reason, tint: Color.neutralTint)
@@ -36,7 +36,6 @@ struct SnapshotDetailView: View {
             .frame(maxWidth: 1100, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
         .task(id: snapshot.id) {
             notes = snapshot.sidecar.notes
             diff = await Task.detached { [url = snapshot.settingsURL] in
@@ -87,7 +86,7 @@ struct SnapshotDetailView: View {
                     Pill(text: s.kind.title, systemImage: s.kind.symbol, tint: s.kind.tint)
                     Pill(text: s.variant.displayName, tint: s.variant.accent)
                     Pill(text: snapshot.group ?? "Unfiled", systemImage: "folder", tint: .secondary)
-                    if s.editedFrom != nil { Pill(text: "Edited copy", systemImage: "pencil", tint: Color.accentColor) }
+                    if s.editedFrom != nil { Pill(text: "Edited copy", systemImage: "pencil", tint: Color.themeAccent) }
                 }
             }
             Spacer(minLength: 12)
@@ -100,7 +99,7 @@ struct SnapshotDetailView: View {
                     Label("Compare with Board", systemImage: "arrow.left.arrow.right")
                 }
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.glass).tint(nil)
             .controlSize(.large)
             .disabled(!model.canCompareWithBoard)
             .help(model.selectedIdentity == nil
@@ -208,9 +207,9 @@ struct SnapshotDetailView: View {
                 Text("Settings").font(.headline)
                 Text(settingsTitle).font(.callout.monospaced()).foregroundStyle(Color.subtle)
                 if isEditing {
-                    Text("Editing").font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor)
+                    Text("Editing").font(.caption.weight(.semibold)).foregroundStyle(Color.themeAccent)
                         .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(Color.accentColor.opacity(0.15), in: .capsule)
+                        .background(Color.themeAccent.opacity(0.15), in: .capsule)
                 }
                 Spacer()
                 if isEditing {
@@ -250,7 +249,7 @@ struct SnapshotDetailView: View {
                     .padding(8)
                     .frame(minHeight: 420)
                     .background(.quaternary.opacity(0.35), in: .rect(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor.opacity(0.5)))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.themeAccent.opacity(0.5)))
                 Text("You're editing a copy. The original backup stays exactly as it is.")
                     .font(.caption).foregroundStyle(Color.subtle)
             } else {
@@ -260,7 +259,7 @@ struct SnapshotDetailView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
-                    .background(Color(nsColor: .textBackgroundColor).opacity(0.6), in: .rect(cornerRadius: 10))
+                    .background(Color.black.opacity(0.28), in: .rect(cornerRadius: 10))
                 if !diffSearch.isEmpty {
                     Text("\(matchCount) matching line(s)").font(.caption).foregroundStyle(Color.subtle)
                 }
@@ -280,7 +279,7 @@ struct SnapshotDetailView: View {
             var attributed = AttributedString(String(line) + "\n")
             if line.hasPrefix("#") { attributed.foregroundColor = .secondary }
             if !diffSearch.isEmpty, line.localizedCaseInsensitiveContains(diffSearch) {
-                attributed.backgroundColor = Color.accentColor.opacity(0.35)
+                attributed.backgroundColor = Color.themeAccent.opacity(0.35)
             }
             result += attributed
         }

@@ -2,6 +2,10 @@
 
 A native macOS app that takes a **bit-exact snapshot of a flight controller's entire flash** (firmware + configuration) over USB and restores it later. One click puts the board back exactly as it was, so you can try other Betaflight or INAV versions without the "dump settings → find the exact firmware again → flash → paste the dump" routine.
 
+Created by [Rock FPV](https://www.youtube.com/rockfpv).
+
+![FC Snapshot with a connected SpeedyBee F405 V4 and a firmware + settings backup open](docs/screenshots/main.png)
+
 - Two kinds of backup and restore, each in the board mode where it works:
 
   | | Firmware running | DFU mode |
@@ -23,6 +27,33 @@ A native macOS app that takes a **bit-exact snapshot of a flight controller's en
 - Boards whose flash can't be read (read-out protection, unsupported bootloader) get a settings snapshot, and the app says why.
 - Automatic bootloader (DFU) entry and exit, and a manual **Enter DFU / Exit DFU** button.
 - A snapshot library that is just files in a folder you choose (sync with iCloud Drive or Dropbox, or copy it to another Mac).
+- **Six dark themes**: Abyss (default), Ember, Carbon, Synthwave, Racing and Moss. Each changes colours, card style, corner shapes, icons and font. Pick one in *Settings ▸ Theme* or *View ▸ Theme*; see [Themes](#themes).
+
+## Download
+
+Get the latest `FC Snapshot.zip` from [Releases](https://github.com/lydianb79/FCSnaphot/releases), unzip it and move *FC Snapshot* to Applications. The app is ad-hoc signed, not notarized, so macOS blocks the first start: right-click the app, choose **Open**, and confirm. If macOS says the app is damaged, run:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/FC Snapshot.app"
+```
+
+## Themes
+
+All themes are dark. The choice switches instantly; the sidebar selection colour follows after a relaunch (Settings offers *Relaunch Now*).
+
+![Theme picker in Settings](docs/screenshots/settings-themes.png)
+
+| | |
+|---|---|
+| **Abyss** (default) — deep-sea navy, ice-blue, soft glass, rounded type<br>![Abyss](docs/screenshots/theme-abyss.png) | **Ember** — warm graphite with orange<br>![Ember](docs/screenshots/theme-ember.png) |
+| **Carbon** — pure black, hairline outlines, sharp corners, monospaced type<br>![Carbon](docs/screenshots/theme-carbon.png) | **Synthwave** — night-purple with hot-pink glow and round shapes<br>![Synthwave](docs/screenshots/theme-synthwave.png) |
+| **Racing** — near-black with racing red, tight corners, condensed type<br>![Racing](docs/screenshots/theme-racing.png) | **Moss** — dark forest tones, sage accents, serif type<br>![Moss](docs/screenshots/theme-moss.png) |
+
+## About
+
+FC Snapshot ▸ About FC Snapshot shows the version and the Rock FPV credit with a link to the [YouTube channel](https://www.youtube.com/rockfpv).
+
+<img src="docs/screenshots/about.png" alt="About window" width="360">
 
 ## Requirements
 

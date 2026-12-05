@@ -26,10 +26,15 @@ struct FCSnapshotApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel()
 
+    init() {
+        ThemeStore.applySystemAccent()
+    }
+
     var body: some Scene {
         Window("FC Snapshot", id: "main") {
             ContentView()
                 .environment(model)
+                .themed()
                 .onAppear { appDelegate.model = model }
         }
         .defaultSize(width: 1240, height: 780)
@@ -37,6 +42,7 @@ struct FCSnapshotApp: App {
 
         Window("About FC Snapshot", id: "about") {
             AboutView()
+                .themed()
         }
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
@@ -45,6 +51,7 @@ struct FCSnapshotApp: App {
         Settings {
             SettingsView()
                 .environment(model)
+                .themed()
         }
 
         MenuBarExtra(isInserted: Binding(get: { model.showMenuBarExtra }, set: { model.showMenuBarExtra = $0 })) {
@@ -136,6 +143,12 @@ struct AppCommands: Commands {
         CommandGroup(after: .sidebar) {
             Button(model.showLog ? "Hide Log" : "Show Log") { model.showLog.toggle() }
                 .keyboardShortcut("l", modifiers: [.command, .shift])
+            Divider()
+            Picker("Theme", selection: Binding(get: { ThemeStore.shared.theme }, set: { ThemeStore.shared.theme = $0 })) {
+                ForEach(AppTheme.allCases) { theme in
+                    Text(theme.name).tag(theme)
+                }
+            }
         }
     }
 }

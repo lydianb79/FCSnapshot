@@ -87,6 +87,8 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .listItemTint(Color.themeAccent)
         .sheet(item: $naming) { naming in
             FolderNameSheet(naming: naming) { name in
                 switch naming {
@@ -111,7 +113,7 @@ struct SidebarView: View {
         Label(title, systemImage: systemImage)
             .badge(count)
             .tag(item)
-            .listRowBackground(dropTarget == item ? RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.3)) : nil)
+            .listRowBackground(dropTarget == item ? RoundedRectangle(cornerRadius: 6).fill(Color.themeAccent.opacity(0.3)) : nil)
             .dropDestination(for: URL.self) { urls, _ in
                 let items = model.snapshots(for: urls)
                 guard !items.isEmpty else { return false }

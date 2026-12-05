@@ -26,7 +26,7 @@ struct ToolsOnboardingView: View {
 
             if missing.isEmpty {
                 Label("All flash tools are installed.", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Color.themeAccent)
             } else {
                 toolsCard
             }
@@ -80,7 +80,7 @@ struct ToolsOnboardingView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular.tint(Color.accentColor.opacity(0.08)), in: .rect(cornerRadius: 14))
+        .glassEffect(.regular.tint(Color.themeAccent.opacity(0.08)), in: .rect(cornerRadius: 14))
     }
 
     private var toolsCard: some View {
@@ -91,7 +91,7 @@ struct ToolsOnboardingView: View {
             }
             ForEach(missing, id: \.self) { tool in
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "circle.dashed").foregroundStyle(Color.accentColor)
+                    Image(systemName: "circle.dashed").foregroundStyle(Color.themeAccent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tool.rawValue).font(.callout.weight(.semibold).monospaced())
                         Text(tool.purpose).font(.caption).foregroundStyle(.secondary)
@@ -170,7 +170,7 @@ struct LogPanel: View {
             LogEntriesView()
         }
         .frame(height: 200)
-        .background(.background)
+        .background(Color.black.opacity(0.3))
     }
 
 }
@@ -190,7 +190,7 @@ struct LogEntriesView: View {
                         .foregroundStyle(color(entry.category))
                         .frame(width: 72, alignment: .leading)
                     Text(entry.message)
-                        .foregroundStyle(entry.level >= .warning ? (entry.level == .error ? .red : Color.accentColor) : .primary)
+                        .foregroundStyle(entry.level >= .warning ? (entry.level == .error ? .red : Color.themeAccent) : .primary)
                         .textSelection(.enabled)
                 }
                 .font(.system(.caption, design: .monospaced))
@@ -198,6 +198,7 @@ struct LogEntriesView: View {
                 .id(entry.id)
             }
             .listStyle(.plain)
+            .scrollContentBackground(.hidden)
             .environment(\.defaultMinListRowHeight, 16)
             .onAppear { if let id = log.visibleEntries.last?.id { proxy.scrollTo(id, anchor: .bottom) } }
             .onChange(of: log.visibleEntries.last?.id) { _, id in
@@ -208,7 +209,7 @@ struct LogEntriesView: View {
 
     private func color(_ category: LogCategory) -> Color {
         switch category {
-        case .bootloader: Color.accentColor
+        case .bootloader: Color.themeAccent
         case .msp, .cli, .tool, .device: Color.neutralTint
         case .app: .secondary
         }
@@ -221,6 +222,9 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var model = model
         Form {
+            Section("Theme") {
+                ThemePicker()
+            }
             Section("Library") {
                 LabeledContent("Folder") {
                     HStack {
@@ -248,7 +252,7 @@ struct SettingsView: View {
                 ForEach(ExternalTool.allCases, id: \.self) { tool in
                     LabeledContent(tool.rawValue) {
                         Text(model.toolPaths[tool]?.path ?? "Not found — \(tool.installCommand)")
-                            .foregroundStyle(model.toolPaths[tool] == nil ? .orange : .secondary)
+                            .foregroundStyle(model.toolPaths[tool] == nil ? Color.themeAccent : .secondary)
                             .textSelection(.enabled)
                     }
                 }
@@ -286,7 +290,106 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
         .frame(width: 560)
         .padding(.vertical, 8)
+    }
+}
+
+/// Grid of theme previews for Settings.
+struct ThemePicker: View {
+    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
+
+    var body: some View {
+        let store = ThemeStore.shared
+        LazyVGrid(columns: columns, spacing: 12) {
+            ForEach(AppTheme.allCases) { theme in
+                Button { store.theme = theme } label: {
+                    ThemeSwatch(theme: theme, selected: store.theme == theme)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(theme.name) theme")
+                .accessibilityAddTraits(store.theme == theme ? .isSelected : [])
+                .help(theme.summary)
+            }
+        }
+        .padding(.vertical, 4)
+        Text(store.theme.summary)
+            .font(.callout)
+            .foregroundStyle(Color.subtle)
+        if store.systemAccentPending {
+            HStack {
+                Text("The sidebar selection colour changes the next time FC Snapshot starts.")
+                    .font(.callout)
+                    .foregroundStyle(Color.subtle)
+                Spacer()
+                Button("Relaunch Now") { relaunch() }
+            }
+        }
+    }
+}
+
+/// Starts a new copy of the app, then quits this one.
+@MainActor private func relaunch() {
+    let config = NSWorkspace.OpenConfiguration()
+    config.createsNewApplicationInstance = true
+    NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, _ in
+        DispatchQueue.main.async { NSApp.terminate(nil) }
+    }
+}
+
+/// A miniature of the app drawn in a theme's own colours, shapes and type.
+private struct ThemeSwatch: View {
+    let theme: AppTheme
+    let selected: Bool
+
+    var body: some View {
+        let r = max(theme.cornerRadius * 0.6, 3)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                RoundedRectangle(cornerRadius: r * 0.6, style: .continuous)
+                    .fill(theme.tileStyle == .filled ? theme.accent : theme.accent.opacity(0.2))
+                    .overlay(RoundedRectangle(cornerRadius: r * 0.6, style: .continuous)
+                        .strokeBorder(theme.accent.opacity(theme.tileStyle == .filled ? 0 : 0.9), lineWidth: 1))
+                    .frame(width: 18, height: 18)
+                    .shadow(color: theme.glow ? theme.accent.opacity(0.7) : .clear, radius: 5)
+                VStack(alignment: .leading, spacing: 3) {
+                    Capsule().fill(.white.opacity(0.85)).frame(width: 46, height: 4)
+                    Capsule().fill(theme.neutral).frame(width: 30, height: 4)
+                }
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: r, style: .continuous)
+                if theme.cardStyle == .outline {
+                    shape.strokeBorder(.white.opacity(0.3), lineWidth: 1)
+                } else {
+                    shape.fill(theme.cardStyle == .glass ? Color.white.opacity(0.08) : theme.surface)
+                }
+            }
+            HStack {
+                Text(theme.name)
+                    .font(.system(.callout, design: theme.fontDesign).weight(.semibold).width(theme.fontWidth))
+                    .foregroundStyle(.white)
+                Spacer()
+                Capsule().fill(theme.accent).frame(width: 26, height: 10)
+            }
+        }
+        .padding(10)
+        .background(theme.backgroundGradient, in: .rect(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(selected ? theme.accent : Color.white.opacity(0.12), lineWidth: selected ? 2.5 : 1)
+        )
+        .overlay(alignment: .topTrailing) {
+            if selected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(.white, theme.accent)
+                    .padding(6)
+            }
+        }
+        .contentShape(.rect)
     }
 }
