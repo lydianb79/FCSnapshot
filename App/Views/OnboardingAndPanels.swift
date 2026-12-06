@@ -17,7 +17,7 @@ struct ToolsOnboardingView: View {
         VStack(alignment: .leading, spacing: 18) {
             Label("Install the flash tools", systemImage: "wrench.and.screwdriver.fill")
                 .font(.title2.weight(.semibold))
-            Text("FC Snapshot uses small open-source command-line tools to read and write the flash. They're installed once with Homebrew, the standard package manager for macOS.")
+            Text("Some boards need a small open-source command-line tool to read and write the flash. It's installed once with Homebrew, the standard package manager for macOS. Settings backups and restores never need it.")
                 .fixedSize(horizontal: false, vertical: true)
 
             if needsHomebrew {
@@ -96,11 +96,17 @@ struct ToolsOnboardingView: View {
                         Text(tool.rawValue).font(.callout.weight(.semibold).monospaced())
                         Text(tool.purpose).font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                        Text(tool.neededWhen).font(.caption.weight(.medium))
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
             Text("In Terminal, run:").font(.callout)
             CommandLine(text: "brew install " + missing.map(\.rawValue).joined(separator: " "))
+            Text("Don't have such a board? Skip this — you can install the tools later from Device ▸ Install Flash Tools…")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -300,5 +306,15 @@ struct SettingsView: View {
     config.createsNewApplicationInstance = true
     NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, _ in
         DispatchQueue.main.async { NSApp.terminate(nil) }
+    }
+}
+
+private extension ExternalTool {
+    /// When the tool is actually required, for the install sheet.
+    var neededWhen: String {
+        switch self {
+        case .dfuUtil: "Only needed for Firmware + Settings backups and restores while the built-in DFU is switched off (Settings ▸ Tools)."
+        case .picotool: "Only needed for Firmware + Settings backups and restores of RP2350 boards. Every other board works without it."
+        }
     }
 }
