@@ -11,10 +11,10 @@ struct ContentView: View {
         VStack(spacing: 0) {
             NavigationSplitView(columnVisibility: $columnVisibility) {
                 SidebarView()
-                    .navigationSplitViewColumnWidth(min: 270, ideal: 300, max: 400)
+                    .navigationSplitViewColumnWidth(min: 270, ideal: 270, max: 400)
             } content: {
                 SnapshotListView()
-                    .navigationSplitViewColumnWidth(min: 400, ideal: 560, max: 900)
+                    .navigationSplitViewColumnWidth(min: 400, ideal: 400, max: 900)
             } detail: {
                 detail
             }
@@ -47,6 +47,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $model.showToolsOnboarding) {
             ToolsOnboardingView()
+        }
+        .sheet(isPresented: $model.showGitHubImport) {
+            GitHubImportSheet()
         }
         .sheet(item: Binding(get: { model.presentedError.map(IdentifiedError.init) }, set: { if $0 == nil { model.presentedError = nil } })) { item in
             VStack(alignment: .leading, spacing: 16) {

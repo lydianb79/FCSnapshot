@@ -90,6 +90,7 @@ struct SnapshotDetailView: View {
                 }
             }
             Spacer(minLength: 12)
+            GitHubUploadButton(snapshot: snapshot)
             Button {
                 model.compareWithBoard()
             } label: {
@@ -101,6 +102,7 @@ struct SnapshotDetailView: View {
             }
             .buttonStyle(.glass).tint(nil)
             .controlSize(.large)
+            .fixedSize()
             .disabled(!model.canCompareWithBoard)
             .help(model.selectedIdentity == nil
                   ? "Connect a board running its firmware to compare its current settings with this snapshot"

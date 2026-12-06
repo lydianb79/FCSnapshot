@@ -11,11 +11,14 @@
 		184166587AE8BA3CB7564943 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BAE1444383623170F48FFF6 /* Theme.swift */; };
 		1AB9C2ACC56145CD5E9C56FF /* MenuBarContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91664EF5732BAA1393EEC895 /* MenuBarContent.swift */; };
 		1D14D70505C75F11525084BF /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3795CFDD7DC3231E9AFDC47F /* AboutView.swift */; };
+		203E901C0D4574B842EF7FEB /* AppModel+GitHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C12F258A7BF6C21D3B568B4 /* AppModel+GitHub.swift */; };
 		24535D0A1AA4C427E36062B0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2145A6B53850BC5EE9B9CADE /* Assets.xcassets */; };
 		24F57D3E9D56A5E9AE09E16B /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E2271411B4F0D66BEC08881 /* AppModel.swift */; };
 		276C760D718C629E408E9C36 /* FCSnapshotApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79CFCA44D3305FEA5F50592D /* FCSnapshotApp.swift */; };
+		2A5CC8B8BF337A7828D34BF6 /* GitHubViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5791959FF7CD0D0342336A3 /* GitHubViews.swift */; };
 		347C7213493D09CE06BD8152 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 290AB3296D24893D91DA27F7 /* Components.swift */; };
 		4328809BB0383C29DCF607E4 /* ImportSettingsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E24AF8D8CB501C0AA84AAE24 /* ImportSettingsSheet.swift */; };
+		46D049114E747E4F95ABA137 /* GitHubToken.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67D472DCA95F1D206F3F7183 /* GitHubToken.swift */; };
 		656077FA34FDDE3BD7118FF6 /* SnapshotCompareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB91983A91C6776A93615458 /* SnapshotCompareView.swift */; };
 		6BB8EEA7A39C6104B31C263B /* OperationModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7661523AA928EF6660914B28 /* OperationModel.swift */; };
 		6F41B6BF054DEFD3F52359A6 /* LogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFDF483D6D218D3B0DF93FCF /* LogStore.swift */; };
@@ -42,6 +45,8 @@
 		3AA8AA9F0B36F5DE9BA5EF5E /* DeviceCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceCard.swift; sourceTree = "<group>"; };
 		50A80B4ED5EFD6D0F7462A51 /* FCKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FCKit; path = Packages/FCKit; sourceTree = SOURCE_ROOT; };
 		627B0A39F1BEA770EF1E14EF /* OnboardingAndPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingAndPanels.swift; sourceTree = "<group>"; };
+		67D472DCA95F1D206F3F7183 /* GitHubToken.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitHubToken.swift; sourceTree = "<group>"; };
+		6C12F258A7BF6C21D3B568B4 /* AppModel+GitHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+GitHub.swift"; sourceTree = "<group>"; };
 		7661523AA928EF6660914B28 /* OperationModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OperationModel.swift; sourceTree = "<group>"; };
 		774B1E0DBF7A46BFB46E0AE8 /* OperationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OperationSheet.swift; sourceTree = "<group>"; };
 		79CFCA44D3305FEA5F50592D /* FCSnapshotApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FCSnapshotApp.swift; sourceTree = "<group>"; };
@@ -51,6 +56,7 @@
 		B2DC1D34C10235CC952D1E31 /* PromptViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromptViews.swift; sourceTree = "<group>"; };
 		BB91983A91C6776A93615458 /* SnapshotCompareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotCompareView.swift; sourceTree = "<group>"; };
 		CAED7EF10C2B6EAAA1E6D094 /* SnapshotDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotDetailView.swift; sourceTree = "<group>"; };
+		D5791959FF7CD0D0342336A3 /* GitHubViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitHubViews.swift; sourceTree = "<group>"; };
 		DFDF483D6D218D3B0DF93FCF /* LogStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogStore.swift; sourceTree = "<group>"; };
 		E24AF8D8CB501C0AA84AAE24 /* ImportSettingsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportSettingsSheet.swift; sourceTree = "<group>"; };
 		ECB182A81D0CB674D311489F /* SnapshotListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotListView.swift; sourceTree = "<group>"; };
@@ -92,6 +98,8 @@
 			isa = PBXGroup;
 			children = (
 				2E2271411B4F0D66BEC08881 /* AppModel.swift */,
+				6C12F258A7BF6C21D3B568B4 /* AppModel+GitHub.swift */,
+				67D472DCA95F1D206F3F7183 /* GitHubToken.swift */,
 				DFDF483D6D218D3B0DF93FCF /* LogStore.swift */,
 				7661523AA928EF6660914B28 /* OperationModel.swift */,
 				7BAE1444383623170F48FFF6 /* Theme.swift */,
@@ -132,6 +140,7 @@
 				290AB3296D24893D91DA27F7 /* Components.swift */,
 				1F5A084C99326F6456BE13C8 /* ContentView.swift */,
 				3AA8AA9F0B36F5DE9BA5EF5E /* DeviceCard.swift */,
+				D5791959FF7CD0D0342336A3 /* GitHubViews.swift */,
 				E24AF8D8CB501C0AA84AAE24 /* ImportSettingsSheet.swift */,
 				21A584874853DD864A90E2FA /* LibraryCheckSheet.swift */,
 				91664EF5732BAA1393EEC895 /* MenuBarContent.swift */,
@@ -179,7 +188,6 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					18E33081312293359924540A = {
-						DevelopmentTeam = "";
 						ProvisioningStyle = Manual;
 					};
 				};
@@ -224,11 +232,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				1D14D70505C75F11525084BF /* AboutView.swift in Sources */,
+				203E901C0D4574B842EF7FEB /* AppModel+GitHub.swift in Sources */,
 				24F57D3E9D56A5E9AE09E16B /* AppModel.swift in Sources */,
 				347C7213493D09CE06BD8152 /* Components.swift in Sources */,
 				B40CC0FE2059356AA64FB2A3 /* ContentView.swift in Sources */,
 				9FE3EBA77C972B89ACCBAE39 /* DeviceCard.swift in Sources */,
 				276C760D718C629E408E9C36 /* FCSnapshotApp.swift in Sources */,
+				46D049114E747E4F95ABA137 /* GitHubToken.swift in Sources */,
+				2A5CC8B8BF337A7828D34BF6 /* GitHubViews.swift in Sources */,
 				4328809BB0383C29DCF607E4 /* ImportSettingsSheet.swift in Sources */,
 				8196D7070FDAA3E5535FFB24 /* LibraryCheckSheet.swift in Sources */,
 				6F41B6BF054DEFD3F52359A6 /* LogStore.swift in Sources */,
@@ -258,7 +269,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_APP_SANDBOX = NO;
-				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = App/Info.plist;
@@ -281,13 +292,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_IDENTITY = "Developer ID Application";
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = K89GXLRU38;
 				ENABLE_APP_SANDBOX = NO;
-				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = App/Info.plist;
@@ -299,6 +311,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
+				OTHER_CODE_SIGN_FLAGS = "--timestamp";
 				PRODUCT_BUNDLE_IDENTIFIER = local.fcsnapshot.app;
 				PRODUCT_NAME = "FC Snapshot";
 				SDKROOT = macosx;

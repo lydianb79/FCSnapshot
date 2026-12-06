@@ -16,6 +16,7 @@ Created by [Rock FPV](https://www.youtube.com/rockfpv).
   The device card shows only the actions that work in the current mode. Restore is disabled, with the reason shown, when the selected snapshot doesn't fit the connected board.
 - **Safety backup (optional)**: every restore confirmation has *Back up the board first*. It saves the board's current settings — and for firmware restores its flash — into the *Auto* folder before anything is overwritten, so a restore can be undone. Settings ▸ Safety decides whether it's ticked by default.
 - **Compare with the connected board**: *Compare with Board* in a snapshot's detail reads the board's current `diff all` and shows what changed since that backup (the board restarts once to leave the CLI).
+- **Back up to your own GitHub repository**: sign in with GitHub and every backup is uploaded as one commit, or upload any snapshot by hand; *File ▸ Import from GitHub…* brings them back. See [GitHub backups](#github-backups).
 - **Share snapshots as one file**: *Export Snapshot…* (⌘E, or right-click ▸ Export as .fcsnap) packs a snapshot into a `.fcsnap` file. Double-click it, drop it on the list or use *Import…* to add it to a library; firmware images are checked against their SHA-256 on import.
 - **Check Library**: File ▸ Check Library re-checks every snapshot's files and firmware SHA-256 and lists damaged, incomplete or unreadable backups (e.g. after an interrupted cloud sync).
 - **Menu bar helper**: shows the connected board and offers Back Up, Enter/Exit DFU and Open FC Snapshot from the menu bar (Settings ▸ General to hide it).
@@ -31,11 +32,20 @@ Created by [Rock FPV](https://www.youtube.com/rockfpv).
 
 ## Download
 
-Get the latest zip for your Mac from [Releases](https://github.com/lydianb79/FCSnapshot/releases): `FC-Snapshot-<version>-arm64.zip` for Apple silicon (M1 and later) or `FC-Snapshot-<version>-x86_64.zip` for Intel. Unzip it and move *FC Snapshot* to Applications. The app is ad-hoc signed, not notarized, so macOS blocks the first start: right-click the app, choose **Open**, and confirm. If macOS says the app is damaged, run:
+Get the disk image for your Mac from [Releases](https://github.com/lydianb79/FCSnapshot/releases): `FC-Snapshot-<version>-arm64.dmg` for Apple silicon (M1 and later) or `FC-Snapshot-<version>-x86_64.dmg` for Intel. Open it and drag **FC Snapshot** onto **Applications**. The app is signed with a Developer ID and notarized by Apple, so it opens without warnings.
 
-```bash
-xattr -dr com.apple.quarantine "/Applications/FC Snapshot.app"
-```
+## GitHub backups
+
+FC Snapshot can keep your backups in a repository in **your own** GitHub account. Settings ▸ GitHub shows these steps too:
+
+1. **Create a repository** for the backups (private recommended), or use an existing one.
+2. Click **Sign in with GitHub**. The app shows a code; enter it on github.com and sign in there with your own password. The password never goes through FC Snapshot.
+3. **Give FC Snapshot access** to that repository: on GitHub choose *Only select repositories*, pick it and click *Install*. The app ([FC Snapshot by Rock FPV](https://github.com/apps/fc-snapshot-by-rock-fpv)) only gets *Contents: Read and write* on the repositories you choose.
+4. **Choose the repository** in Settings if it isn't filled in. When the status says *Connected*, every new backup is uploaded automatically (switchable), or use **Upload to GitHub** (⇧⌘U) on any snapshot.
+
+Layout in the repository: `<BOARD>/<snapshot>/` with the `.bin`, `diff all`, `dump all` and `.json`, one commit per backup. `<BOARD>/latest.diff.txt` always holds the board's newest `diff all`, so its history on GitHub shows how the settings changed. *File ▸ Import from GitHub…* lists the repository's snapshots and imports them (flash images are checked against their SHA-256), e.g. on another Mac.
+
+Prefer a token? *Use Access Token…* opens GitHub's token page pre-filled; give it access to the one repository with *Contents: Read and write*. Sign-ins and tokens are stored in the macOS Keychain.
 
 ## Themes
 
@@ -67,7 +77,7 @@ open FCSnapshot.xcodeproj
 
 Run the **FCSnapshot** scheme. The project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen). After changing `project.yml` run `xcodegen generate`.
 
-The app is **not sandboxed** and is ad-hoc signed for local use: it opens serial ports directly and runs `dfu-util` / `picotool`, which the App Sandbox makes painful.
+The app is **not sandboxed** (release builds are Developer ID signed with the hardened runtime and notarized; Debug builds are ad-hoc signed): it opens serial ports directly and runs `dfu-util` / `picotool`, which the App Sandbox makes painful.
 
 All device logic lives in the Swift package `Packages/FCKit`, which has its own tests:
 

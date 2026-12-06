@@ -32,11 +32,20 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Not sandboxed: needs raw serial ports and external tools (dfu-util, picotool).
         ENABLE_APP_SANDBOX: NO
-        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
         DEVELOPMENT_TEAM: ""
         ENABLE_USER_SCRIPT_SANDBOXING: YES
+      configs:
+        # Releases are signed with the Developer ID certificate (hardened runtime, secure timestamp)
+        # so they can be notarized; Debug builds stay ad-hoc signed.
+        Release:
+          CODE_SIGN_IDENTITY: "Developer ID Application"
+          DEVELOPMENT_TEAM: K89GXLRU38
+          OTHER_CODE_SIGN_FLAGS: "--timestamp"
+          # Notarization rejects the debugging entitlement Xcode injects by default.
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
 schemes:
   FCSnapshot:
     build:

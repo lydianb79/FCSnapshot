@@ -237,6 +237,7 @@ struct SettingsView: View {
                     }
                 }
             }
+            GitHubSettingsSection()
             Section("General") {
                 Toggle("Show FC Snapshot in the menu bar", isOn: $model.showMenuBarExtra)
             }

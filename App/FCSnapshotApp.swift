@@ -100,6 +100,12 @@ struct AppCommands: Commands {
                 .disabled(model.selectedSnapshot == nil)
             Button("Check Library…") { model.checkLibrary() }
                 .disabled(model.libraryURL == nil)
+            Divider()
+            Button("Upload to GitHub") { model.uploadToGitHub(model.selectedSnapshots) }
+                .keyboardShortcut("u", modifiers: [.command, .shift])
+                .disabled(!model.canUploadToGitHub || model.selectedSnapshots.isEmpty)
+            Button("Import from GitHub…") { model.showGitHubImport = true }
+                .disabled(model.libraryURL == nil || !model.gitHubIsConfigured)
             Button("Choose Library Folder…") { model.chooseLibraryFolder() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
         }

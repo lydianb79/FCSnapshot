@@ -281,6 +281,15 @@ struct SnapshotListView: View {
         Button("Rename Label…", systemImage: "pencil") { renaming = snapshot }
         Button("Duplicate", systemImage: "plus.square.on.square") { model.duplicate(snapshot) }
         Button("Export as .fcsnap…", systemImage: "square.and.arrow.up.on.square") { model.exportSnapshot(snapshot) }
+        if model.gitHubIsConfigured {
+            Button(targets.count > 1 ? "Upload \(targets.count) to GitHub" : "Upload to GitHub", systemImage: "icloud.and.arrow.up") {
+                model.uploadToGitHub(targets)
+            }
+            .disabled(!model.canUploadToGitHub)
+            if targets.count == 1, model.isOnGitHub(snapshot) {
+                Button("Open on GitHub", systemImage: "safari") { model.openOnGitHub(snapshot) }
+            }
+        }
         Button("Export diff all…", systemImage: "square.and.arrow.up") { model.exportDiff(snapshot) }
         Button("Show in Finder", systemImage: "folder") { model.reveal(targets) }
         Divider()
@@ -289,6 +298,7 @@ struct SnapshotListView: View {
 }
 
 struct SnapshotRow: View {
+    @Environment(AppModel.self) private var model
     let snapshot: Snapshot
     let match: BoardMatch
 
@@ -332,6 +342,11 @@ struct SnapshotRow: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 3) {
                 HStack(spacing: 6) {
+                    if model.gitHubUploads[snapshot.id] == .uploading {
+                        ProgressView().controlSize(.mini).help("Uploading to GitHub…")
+                    } else if model.isOnGitHub(snapshot) {
+                        Image(systemName: "checkmark.icloud").foregroundStyle(Color.subtle).help("On GitHub")
+                    }
                     matchIcon
                     Text(s.createdAt, format: .dateTime.hour().minute())
                         .font(.callout.monospacedDigit())

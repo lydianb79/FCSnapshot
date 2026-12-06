@@ -82,6 +82,29 @@ final class AppModel {
     /// Firmware restores: the safety backup also reads the board's flash.
     var safetyBackupReadsFlash: Bool { didSet { UserDefaults.standard.set(safetyBackupReadsFlash, forKey: "safetyBackupReadsFlash") } }
 
+    // MARK: GitHub
+
+    /// `owner/name`; empty when GitHub isn't set up.
+    var gitHubRepository: String { didSet { UserDefaults.standard.set(gitHubRepository, forKey: "gitHubRepository"); gitHubSettingsChanged() } }
+    var gitHubBranch: String { didSet { UserDefaults.standard.set(gitHubBranch, forKey: "gitHubBranch"); gitHubSettingsChanged() } }
+    var gitHubFolder: String { didSet { UserDefaults.standard.set(gitHubFolder, forKey: "gitHubFolder"); gitHubSettingsChanged() } }
+    /// Upload every new backup automatically.
+    var gitHubAutoUpload: Bool { didSet { UserDefaults.standard.set(gitHubAutoUpload, forKey: "gitHubAutoUpload") } }
+    /// Cached from the Keychain.
+    var gitHubToken: String = ""
+    /// Signed in with the FC Snapshot GitHub App (otherwise: a personal access token).
+    var gitHubSignedInWithApp: Bool { didSet { UserDefaults.standard.set(gitHubSignedInWithApp, forKey: "gitHubSignedInWithApp") } }
+    /// The signed-in account's login name.
+    var gitHubLogin: String { didSet { UserDefaults.standard.set(gitHubLogin, forKey: "gitHubLogin") } }
+    /// Repositories the sign-in may use (GitHub App: the ones the user granted).
+    var gitHubAccessibleRepositories: [GitHubRepository] = []
+    var gitHubStatus: GitHubStatus = .notConfigured
+    /// Snapshot names already in the repository.
+    var gitHubRemoteNames: Set<String> = []
+    var gitHubUploads: [URL: GitHubUploadState] = [:]
+    var showGitHubImport = false
+    var gitHubSettingsTask: Task<Void, Never>?
+
     // MARK: Library
 
     private(set) var libraryURL: URL?
@@ -130,12 +153,22 @@ final class AppModel {
         showMenuBarExtra = defaults.object(forKey: "showMenuBarExtra") as? Bool ?? true
         useNativeDFU = defaults.object(forKey: "useNativeDFU") as? Bool ?? true
         safetyBackupReadsFlash = defaults.object(forKey: "safetyBackupReadsFlash") as? Bool ?? true
+        gitHubRepository = defaults.string(forKey: "gitHubRepository") ?? ""
+        gitHubBranch = defaults.string(forKey: "gitHubBranch") ?? ""
+        gitHubFolder = defaults.string(forKey: "gitHubFolder") ?? ""
+        gitHubAutoUpload = defaults.object(forKey: "gitHubAutoUpload") as? Bool ?? true
+        gitHubSignedInWithApp = defaults.bool(forKey: "gitHubSignedInWithApp")
+        gitHubLogin = defaults.string(forKey: "gitHubLogin") ?? ""
         realDevices = IOKitDeviceSource(log: log.activityLog)
         environment = RealHardwareEnvironment(devices: realDevices, tools: ToolLocator())
         refreshTools()
         if let url = LibraryLocation.resolve() { openLibrary(url) }
         startMonitoring()
         log.info("\(appVersion) started")
+        if !gitHubRepository.isEmpty || gitHubSignedInWithApp {
+            gitHubToken = GitHubToken.read() ?? ""
+            checkGitHub()
+        }
     }
 
     // MARK: - Library
@@ -330,6 +363,11 @@ final class AppModel {
                 let renamed = try await store.rename(snapshot, label: label)
                 selection = [renamed.id]
                 reloadLibrary()
+                // Keep GitHub in step: the upload replaces the folder under the old name.
+                if isOnGitHub(snapshot) && gitHubAutoUpload && gitHubIsReady {
+                    gitHubRemoteNames.remove(snapshot.baseName)
+                    uploadToGitHub([renamed])
+                }
             } catch {
                 presentedError = FCError(.fileError, title: "Rename failed", message: error.localizedDescription)
             }
@@ -839,6 +877,7 @@ final class AppModel {
                 op.succeed(snapshot.isFull ? "Firmware and settings backed up." : "Settings backed up.")
                 reloadLibrary()
                 selection = [snapshot.id]
+                if gitHubAutoUpload && gitHubIsReady { uploadToGitHub([snapshot]) }
             } catch {
                 op.fail(FCError.wrap(error))
                 log.append(LogEntry(category: .app, level: .error, message: "Backup failed: \(FCError.wrap(error).message)"))

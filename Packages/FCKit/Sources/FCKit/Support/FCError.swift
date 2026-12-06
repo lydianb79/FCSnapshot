@@ -20,6 +20,7 @@ public struct FCError: Error, LocalizedError, Sendable, Equatable {
         case protocolError
         case fileError
         case cancelled
+        case network
     }
 
     public var kind: Kind
