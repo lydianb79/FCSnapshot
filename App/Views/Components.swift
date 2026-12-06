@@ -293,7 +293,7 @@ struct Fact: View {
             Text(value.isEmpty ? "—" : value)
                 .font(monospaced ? .callout.monospaced() : .callout)
                 .lineLimit(1)
-                .truncationMode(.middle)
+                .minimumScaleFactor(0.7)   // shrink rather than cut long names (e.g. targets, MCUs)
                 .textSelection(.enabled)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

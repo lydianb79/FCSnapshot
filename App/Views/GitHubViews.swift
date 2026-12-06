@@ -137,7 +137,7 @@ struct GitHubSetupGuide: View {
             step(3, "**Give FC Snapshot access to the repository:** on GitHub choose “Only select repositories”, pick your backup repository and click Install. FC Snapshot can then read and write files in that repository only.", done: model.gitHubSignedInWithApp ? model.gitHubRepositoryRef.map(model.gitHubAppCanUse) ?? false : !model.gitHubToken.isEmpty) {
                 Link("Choose Repositories on GitHub", destination: FCSnapshotGitHubApp.installURL)
             }
-            step(4, "**Choose the repository** below if it isn't filled in. When the status says Connected, every new backup is uploaded automatically, or use **Upload to GitHub** on any snapshot.", done: model.gitHubIsReady) { EmptyView() }
+            step(4, "**Choose the repository** below if it isn't filled in. When the status says Connected, use **Upload to GitHub** on any snapshot, or switch on automatic upload below to upload every new backup.", done: model.gitHubIsReady) { EmptyView() }
             Text("To get backups back, for example on another Mac: sign in the same way and use **File ▸ Import from GitHub…**.")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

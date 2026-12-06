@@ -317,12 +317,14 @@ struct SnapshotRow: View {
                 }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(s.board).font(.headline).lineLimit(1).truncationMode(.middle)
+                    Text(s.board).font(.headline).lineLimit(1).minimumScaleFactor(0.75)
+                        .layoutPriority(1)   // the board name stays whole; the label gives way first
                     if !s.label.isEmpty {
                         Text(s.label)
                             .font(.callout)
                             .foregroundStyle(Color.subtle)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
                 }
                 HStack(spacing: 6) {

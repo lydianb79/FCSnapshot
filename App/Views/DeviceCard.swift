@@ -80,6 +80,7 @@ struct DeviceCard: View {
                 Text("Simulation mode is on: use Device ▸ Connect Simulated Board.")
                     .font(.caption)
                     .foregroundStyle(Color.themeAccent)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -173,7 +174,7 @@ struct DeviceCard: View {
 
     private func header(mode: ModeBadge.Mode, title: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.headline).lineLimit(1).truncationMode(.middle)
+            Text(title).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
             ModeBadge(mode: mode)
         }
         .sheet(isPresented: $showManualGuide) {
@@ -186,7 +187,7 @@ struct DeviceCard: View {
             HStack(spacing: 10) {
                 IconTile(systemImage: identity.variant.symbol, tint: identity.variant.accent, size: 40)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(identity.board).font(.title3.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                    Text(identity.board).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                     FirmwareBadge(variant: identity.variant, version: identity.version)
                 }
                 Spacer(minLength: 0)
@@ -194,13 +195,16 @@ struct DeviceCard: View {
             modePill(Pill(text: "Firmware running", systemImage: "circle.fill", tint: Color.neutralTint))
                 .accessibilityLabel("Mode: firmware running")
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                // Target names can be long (e.g. BETAFPVMATRIX_3IN1): give them the full width.
                 GridRow {
-                    Fact(label: "MCU", value: identity.mcuName ?? model.libraryMCU(for: identity) ?? family?.name ?? "Detected in DFU")
-                    Fact(label: "Target", value: identity.targetName)
+                    Fact(label: "Target", value: identity.targetName).gridCellColumns(2)
                 }
                 GridRow {
+                    Fact(label: "MCU", value: identity.mcuName ?? model.libraryMCU(for: identity) ?? family?.name ?? "Detected in DFU")
                     Fact(label: "Git", value: identity.gitHash, monospaced: true)
-                    Fact(label: "Built", value: identity.buildDate)
+                }
+                GridRow {
+                    Fact(label: "Built", value: identity.buildDate).gridCellColumns(2)
                 }
             }
 
@@ -246,7 +250,7 @@ struct DeviceCard: View {
                     Text(model.identityBeforeDFU?.board
                          ?? (families.count == 1 ? families[0].name : (families.first?.bootloader.name ?? "Bootloader")))
                         .font(.title3.weight(.semibold))
-                        .lineLimit(1).truncationMode(.middle)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                     if let installed = model.identityBeforeDFU {
                         FirmwareBadge(variant: installed.variant, version: installed.version)
                             .help("Firmware installed on the board (it starts again when you leave DFU mode)")
@@ -360,7 +364,7 @@ struct DeviceCard: View {
     private func row(_ title: String, _ value: String) -> some View {
         GridRow {
             Text(title).foregroundStyle(Color.subtle)
-            Text(value.isEmpty ? "—" : value).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+            Text(value.isEmpty ? "—" : value).textSelection(.enabled).lineLimit(1).minimumScaleFactor(0.7)
         }
     }
 }

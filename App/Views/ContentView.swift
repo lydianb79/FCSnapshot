@@ -11,7 +11,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             NavigationSplitView(columnVisibility: $columnVisibility) {
                 SidebarView()
-                    .navigationSplitViewColumnWidth(min: 270, ideal: 270, max: 400)
+                    .navigationSplitViewColumnWidth(min: 300, ideal: 310, max: 420)
             } content: {
                 SnapshotListView()
                     .navigationSplitViewColumnWidth(min: 400, ideal: 400, max: 900)

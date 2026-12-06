@@ -156,7 +156,7 @@ final class AppModel {
         gitHubRepository = defaults.string(forKey: "gitHubRepository") ?? ""
         gitHubBranch = defaults.string(forKey: "gitHubBranch") ?? ""
         gitHubFolder = defaults.string(forKey: "gitHubFolder") ?? ""
-        gitHubAutoUpload = defaults.object(forKey: "gitHubAutoUpload") as? Bool ?? true
+        gitHubAutoUpload = defaults.object(forKey: "gitHubAutoUpload") as? Bool ?? false  // uploading is opt-in
         gitHubSignedInWithApp = defaults.bool(forKey: "gitHubSignedInWithApp")
         gitHubLogin = defaults.string(forKey: "gitHubLogin") ?? ""
         realDevices = IOKitDeviceSource(log: log.activityLog)

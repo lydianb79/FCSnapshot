@@ -43,7 +43,7 @@ FC Snapshot can keep your backups in a repository in **your own** GitHub account
 1. **Create a repository** for the backups (private recommended), or use an existing one.
 2. Click **Sign in with GitHub**. The app shows a code; enter it on github.com and sign in there with your own password. The password never goes through FC Snapshot.
 3. **Give FC Snapshot access** to that repository: on GitHub choose *Only select repositories*, pick it and click *Install*. The app ([FC Snapshot by Rock FPV](https://github.com/apps/fc-snapshot-by-rock-fpv)) only gets *Contents: Read and write* on the repositories you choose.
-4. **Choose the repository** in Settings if it isn't filled in. When the status says *Connected*, every new backup is uploaded automatically (switchable), or use **Upload to GitHub** (⇧⌘U) on any snapshot.
+4. **Choose the repository** in Settings if it isn't filled in. When the status says *Connected*, use **Upload to GitHub** (⇧⌘U) on any snapshot. Nothing is uploaded unless you do that or switch on *Upload every new backup automatically* (off by default).
 
 Layout in the repository: one folder per backup, named board first so the file list on GitHub shows what each one is, e.g. `BETAFPVMATRIX-3IN1_race_INAV-9.1.0_2026-12-06_0704/` (board, label, firmware, date and time), holding the `.bin`, `diff all`, `dump all` and `.json`; one commit per backup. Renaming a backup renames its folder on GitHub; duplicates and edited copies always get folders of their own. `latest-settings/<BOARD>.diff.txt` always holds a board's newest `diff all`, so its history on GitHub shows how the settings changed. *File ▸ Import from GitHub…* lists the repository's snapshots and imports them (flash images are checked against their SHA-256), e.g. on another Mac.
 
