@@ -248,7 +248,8 @@ struct DeviceCard: View {
                         .font(.title3.weight(.semibold))
                         .lineLimit(1).truncationMode(.middle)
                     if let installed = model.identityBeforeDFU {
-                        FirmwareBadge(variant: installed.variant, version: installed.version, prefix: "Installed:")
+                        FirmwareBadge(variant: installed.variant, version: installed.version)
+                            .help("Firmware installed on the board (it starts again when you leave DFU mode)")
                     } else {
                         Text(families.first?.bootloader.name ?? device.usbID.description)
                             .font(.callout).foregroundStyle(Color.subtle).lineLimit(1)
@@ -276,13 +277,13 @@ struct DeviceCard: View {
             Button {
                 model.exitDFU()
             } label: {
-                Label("Exit DFU / Reboot to Firmware", systemImage: "arrow.uturn.backward.circle.fill")
+                Label("Exit DFU Mode", systemImage: "arrow.uturn.backward.circle.fill")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glass).tint(nil)
             .controlSize(.large)
             .disabled(!model.canExitDFU)
-            .help("Start the firmware from bootloader mode (⌘D)")
+            .help("Leave DFU mode and start the firmware again (⌘D)")
         }
     }
 

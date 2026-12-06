@@ -149,7 +149,8 @@ extension AppModel {
         return sync.webURL(for: snapshot, branch: branch)
     }
 
-    var canUploadToGitHub: Bool { gitHubIsReady }
+    /// Not in simulation mode: simulated backups are test data and don't belong in the user's repository.
+    var canUploadToGitHub: Bool { gitHubIsReady && !simulationEnabled }
 
     /// Uploads snapshots one after another (each is one commit).
     func uploadToGitHub(_ items: [Snapshot]) {
@@ -157,9 +158,12 @@ extension AppModel {
         let items = items.filter { gitHubUploads[$0.id] != .uploading }
         for item in items { gitHubUploads[item.id] = .uploading }
         Task {
-            for snapshot in items {
+            for item in items {
+                // Snapshots from older versions get their permanent ID first, so later renames can be matched.
+                let snapshot = (try? await store?.ensureID(item)) ?? item
+                if snapshot.id != item.id { gitHubUploads[item.id] = nil; gitHubUploads[snapshot.id] = .uploading }
                 do {
-                    // Only the board's newest snapshot may replace latest.diff.txt.
+                    // Only the board's newest snapshot may replace latest-settings/<BOARD>.diff.txt.
                     let board = GitHubSync.boardFolder(for: snapshot.sidecar)
                     let newer = snapshots.contains {
                         GitHubSync.boardFolder(for: $0.sidecar) == board && $0.sidecar.createdAt > snapshot.sidecar.createdAt

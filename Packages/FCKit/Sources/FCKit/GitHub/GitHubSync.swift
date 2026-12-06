@@ -32,9 +32,10 @@ public struct RemoteSnapshot: Sendable, Identifiable, Hashable {
 
 /// Uploads snapshots to a GitHub repository and imports them back.
 ///
-/// Layout: `<folder>/<BOARD>/<snapshot name>/<snapshot name>.{bin,diff.txt,dump.txt,json}`, one commit per upload.
-/// `<folder>/<BOARD>/latest.diff.txt` always holds the newest uploaded `diff all` of that board, so its history
-/// on GitHub shows how the board's settings changed over time.
+/// Layout: one folder per snapshot, named board first so the repository's file list shows what each one is:
+/// `<folder>/<BOARD>[_<label>]_<FIRMWARE>-<VERSION>_<DATE>_<TIME>/<snapshot name>.{bin,diff.txt,dump.txt,json}`,
+/// one commit per upload. `<folder>/latest-settings/<BOARD>.diff.txt` always holds the newest uploaded `diff all`
+/// of that board, so its history on GitHub shows how the board's settings changed over time.
 public struct GitHubSync: Sendable {
     public let client: GitHubClient
     public let settings: GitHubSettings
@@ -44,7 +45,7 @@ public struct GitHubSync: Sendable {
         self.settings = settings
     }
 
-    public static let latestDiffName = "latest.diff.txt"
+    public static let latestFolder = "latest-settings"
 
     public var repository: GitHubRepository { settings.repository }
 
@@ -62,8 +63,18 @@ public struct GitHubSync: Sendable {
         ([settings.folder] + parts).filter { !$0.isEmpty }.joined(separator: "/")
     }
 
+    /// `BOARD[_label]_FIRMWARE-VERSION_DATE_TIME`, e.g. `BETAFPVMATRIX-3IN1_race_INAV-9.1.0_2026-12-06_0704`.
+    public static func folderName(for snapshot: Snapshot) -> String {
+        let s = snapshot.sidecar
+        // The local name starts with DATE_TIME; reuse it so both use the same time zone.
+        let stamp = snapshot.baseName.split(separator: "_").prefix(2).joined(separator: "_")
+        let label = SnapshotNaming.sanitize(s.label, fallback: "")
+        let firmware = "\(s.variant.rawValue)-\(SnapshotNaming.sanitize(s.version, fallback: "unknown"))"
+        return ([boardFolder(for: s)] + (label.isEmpty ? [] : [label]) + [firmware, stamp]).joined(separator: "_")
+    }
+
     public func remoteFolder(for snapshot: Snapshot) -> String {
-        join(Self.boardFolder(for: snapshot.sidecar), snapshot.baseName)
+        join(Self.folderName(for: snapshot))
     }
 
     /// The snapshot's folder on github.com.
@@ -90,7 +101,7 @@ public struct GitHubSync: Sendable {
             throw FCError(.fileError, title: "Nothing to upload", message: "The snapshot's files are missing.")
         }
         if updateLatest, let diff = try? Data(contentsOf: snapshot.diffURL) {
-            files[join(Self.boardFolder(for: snapshot.sidecar), Self.latestDiffName)] = diff
+            files[join(Self.latestFolder, Self.boardFolder(for: snapshot.sidecar) + ".diff.txt")] = diff
         }
         let s = snapshot.sidecar
         var message = "\(s.kind == .full ? "Firmware + settings" : "Settings") backup of \(s.board) · \(s.variant.displayName) \(s.version)"
@@ -108,23 +119,26 @@ public struct GitHubSync: Sendable {
         return try await client.commit(repository, branch: branch, files: files, deleting: deleting, message: message, author: author)
     }
 
-    /// Folders in the repository that hold this same snapshot under a different name: same board folder,
-    /// same time/firmware/board part of the name (only the label differs) and the same time taken in the details.
+    /// Folders in the repository that hold this same snapshot under an earlier name or layout (it was renamed
+    /// since): the same permanent snapshot ID in its details file.
+    /// Variants (duplicates, edited copies, other backups) have their own IDs and are never touched;
+    /// neither are folders without an ID, since they can't be matched safely.
     func earlierCopies(of snapshot: Snapshot) async throws -> [RemoteSnapshot] {
         let s = snapshot.sidecar
-        // Names are DATE_TIME_FIRMWARE_VERSION_BOARD[_label]; the fields before the label never contain "_".
-        let unlabeled = snapshot.baseName.split(separator: "_", omittingEmptySubsequences: false).prefix(5).joined(separator: "_")
-        let boardPath = join(Self.boardFolder(for: s))
+        guard let id = s.snapshotID else { return [] }
+        // Only snapshots of the same board taken at the same minute can be the same one; skip the others' details.
+        let stamp = snapshot.baseName.split(separator: "_").prefix(2).joined(separator: "_")
+        let board = Self.boardFolder(for: s)
+        let current = remoteFolder(for: snapshot)
         let candidates = try await listRemoteSnapshots().filter {
-            ($0.folderPath as NSString).deletingLastPathComponent == boardPath && $0.baseName != snapshot.baseName
-                && ($0.baseName == unlabeled || $0.baseName.hasPrefix(unlabeled + "_"))
+            $0.folderPath != current && $0.baseName.hasPrefix(stamp + "_") && $0.baseName.contains("_\(board)")
         }
         var result: [RemoteSnapshot] = []
         for var candidate in candidates {
             guard let json = candidate.files[SnapshotNaming.fileName(candidate.baseName, .sidecar)],
                   let sidecar = try? SnapshotSidecar.decode(try await client.blob(repository, sha: json.sha)) else { continue }
             candidate.sidecar = sidecar
-            if sidecar.createdAt == s.createdAt && sidecar.kind == s.kind && sidecar.sha256 == s.sha256 { result.append(candidate) }
+            if sidecar.snapshotID == id { result.append(candidate) }
         }
         return result
     }
@@ -140,9 +154,12 @@ public struct GitHubSync: Sendable {
             let folder = (file.path as NSString).deletingLastPathComponent
             byFolder[folder, default: [:]][(file.path as NSString).lastPathComponent] = file
         }
+        // A snapshot folder holds one <name>.json; the files are named after the snapshot, whatever the folder is called.
         return byFolder.compactMap { folder, files in
-            let base = (folder as NSString).lastPathComponent
-            guard files[SnapshotNaming.fileName(base, .sidecar)] != nil else { return nil }
+            let jsons = files.keys.filter { $0.hasSuffix(".json") }
+            guard jsons.count == 1, let json = jsons.first else { return nil }
+            let base = String(json.dropLast(".json".count))
+            guard SnapshotNaming.looksLikeSnapshotName(base) else { return nil }
             return RemoteSnapshot(folderPath: folder, baseName: base, files: files, sidecar: nil)
         }
         .sorted { $0.baseName > $1.baseName }

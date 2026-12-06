@@ -179,6 +179,14 @@ public actor SnapshotStore {
     }
 
     @discardableResult
+    /// Gives a snapshot saved before snapshot IDs existed its permanent ID (written to its details file).
+    public func ensureID(_ snapshot: Snapshot) throws -> Snapshot {
+        guard snapshot.sidecar.snapshotID == nil else { return snapshot }
+        var sidecar = snapshot.sidecar
+        sidecar.snapshotID = UUID().uuidString
+        return try updateSidecar(snapshot, sidecar)
+    }
+
     private func updateSidecar(_ snapshot: Snapshot, _ sidecar: SnapshotSidecar) throws -> Snapshot {
         try sidecar.encoded().write(to: snapshot.sidecarURL, options: .atomic)
         var updated = snapshot
@@ -190,6 +198,7 @@ public actor SnapshotStore {
     public func duplicate(_ snapshot: Snapshot) throws -> Snapshot {
         var sidecar = snapshot.sidecar
         sidecar.label = sidecar.label.isEmpty ? "copy" : sidecar.label + " copy"
+        sidecar.snapshotID = UUID().uuidString   // a copy is a snapshot of its own
         let parent = groupURL(snapshot.group)
         let base = uniqueBaseName(SnapshotNaming.baseName(for: sidecar, timeZone: timeZone), in: parent)
         let folder = parent.appending(path: base)
@@ -213,6 +222,7 @@ public actor SnapshotStore {
         sidecar.notes = notes
         sidecar.createdAt = date
         sidecar.editedFrom = original.baseName
+        sidecar.snapshotID = UUID().uuidString
         let edited = original.sidecar.settingsFile ?? .diff
         let diff = edited == .diff ? settingsText : ((try? String(contentsOf: original.diffURL, encoding: .utf8)) ?? "")
         let dump = edited == .dump ? settingsText : ((try? String(contentsOf: original.dumpURL, encoding: .utf8)) ?? "")

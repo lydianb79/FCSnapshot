@@ -364,7 +364,7 @@ final class AppModel {
                 selection = [renamed.id]
                 reloadLibrary()
                 // Keep GitHub in step: the upload replaces the folder under the old name.
-                if isOnGitHub(snapshot) && gitHubAutoUpload && gitHubIsReady {
+                if isOnGitHub(snapshot) && gitHubAutoUpload && canUploadToGitHub {
                     gitHubRemoteNames.remove(snapshot.baseName)
                     uploadToGitHub([renamed])
                 }
@@ -877,7 +877,8 @@ final class AppModel {
                 op.succeed(snapshot.isFull ? "Firmware and settings backed up." : "Settings backed up.")
                 reloadLibrary()
                 selection = [snapshot.id]
-                if gitHubAutoUpload && gitHubIsReady { uploadToGitHub([snapshot]) }
+                // Simulated boards produce test data: never push that to the user's repository.
+                if gitHubAutoUpload && gitHubIsReady && !simulationEnabled { uploadToGitHub([snapshot]) }
             } catch {
                 op.fail(FCError.wrap(error))
                 log.append(LogEntry(category: .app, level: .error, message: "Backup failed: \(FCError.wrap(error).message)"))

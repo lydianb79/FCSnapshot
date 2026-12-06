@@ -203,10 +203,10 @@ struct GitHubTests {
         let result = try await sync.upload(snapshot, updateLatest: true)
         guard case .committed = result else { Issue.record("expected a commit, got \(result)"); return }
         #expect(server.commitCount == 2)  // README + the backup
-        let folder = "SPEEDYBEEF405V4/\(snapshot.baseName)"
+        let folder = GitHubSync.folderName(for: snapshot)
         #expect(server.file("\(folder)/\(snapshot.baseName).bin") == (try Data(contentsOf: snapshot.url(.image))))
         #expect(server.file("\(folder)/\(snapshot.baseName).json") != nil)
-        #expect(server.file("SPEEDYBEEF405V4/latest.diff.txt") == Data("# diff all\nset a = 1\n".utf8))
+        #expect(server.file("latest-settings/SPEEDYBEEF405V4.diff.txt") == Data("# diff all\nset a = 1\n".utf8))
         #expect(server.file("README.md") != nil)
         // No commit may fall back to the account's private email address.
         #expect(server.state.withLock { $0.authorEmails } == ["4242+pilot@users.noreply.github.com", "4242+pilot@users.noreply.github.com"])
@@ -221,10 +221,10 @@ struct GitHubTests {
         let (_, snapshot) = try await makeLibrary()
         let sync = GitHubSync(client: server.client(), settings: GitHubSettings(repository: repo, branch: "backups", folder: "/quads/"))
         _ = try await sync.upload(snapshot, updateLatest: false)
-        #expect(server.file("quads/SPEEDYBEEF405V4/\(snapshot.baseName)/\(snapshot.baseName).diff.txt", branch: "backups") != nil)
-        #expect(server.file("quads/SPEEDYBEEF405V4/latest.diff.txt", branch: "backups") == nil)
+        #expect(server.file("quads/\(GitHubSync.folderName(for: snapshot))/\(snapshot.baseName).diff.txt", branch: "backups") != nil)
+        #expect(server.file("quads/latest-settings/SPEEDYBEEF405V4.diff.txt", branch: "backups") == nil)
         #expect(sync.webURL(for: snapshot, branch: "backups").absoluteString
-                == "https://github.com/pilot/FlightControllerDumps/tree/backups/quads/SPEEDYBEEF405V4/\(snapshot.baseName)")
+                == "https://github.com/pilot/FlightControllerDumps/tree/backups/quads/\(GitHubSync.folderName(for: snapshot))")
     }
 
     @Test func listsAndImportsIntoAnotherLibrary() async throws {
@@ -321,7 +321,7 @@ struct GitHubTests {
         let sync = GitHubSync(client: server.client(), settings: GitHubSettings(repository: repo))
         // A second snapshot of the same board in the same minute with another label must survive.
         _ = try await sync.upload(snapshot, updateLatest: true)
-        let oldFolder = "SPEEDYBEEF405V4/\(snapshot.baseName)"
+        let oldFolder = GitHubSync.folderName(for: snapshot)
         #expect(server.file("\(oldFolder)/\(snapshot.baseName).json") != nil)
 
         let renamed = try await store.rename(snapshot, label: "after-crash")
@@ -330,7 +330,7 @@ struct GitHubTests {
 
         #expect(server.file("\(oldFolder)/\(snapshot.baseName).json") == nil)
         #expect(server.file("\(oldFolder)/\(snapshot.baseName).bin") == nil)
-        #expect(server.file("SPEEDYBEEF405V4/\(renamed.baseName)/\(renamed.baseName).bin") != nil)
+        #expect(server.file("\(GitHubSync.folderName(for: renamed))/\(renamed.baseName).bin") != nil)
         #expect(try await sync.listRemoteSnapshots().map(\.baseName) == [renamed.baseName])
     }
 
@@ -348,5 +348,73 @@ struct GitHubTests {
         let second = try await store.save(SnapshotDraft(sidecar: sidecar, imageFile: image, diff: "# diff\n", dump: "# dump\n"))
         _ = try await sync.upload(second, updateLatest: true)
         #expect(Set(try await sync.listRemoteSnapshots().map(\.baseName)) == [first.baseName, second.baseName])
+    }
+
+    @Test func variantsOfOneBoardEachKeepTheirFolder() async throws {
+        let server = FakeGitHub()
+        let (store, original) = try await makeLibrary()
+        let sync = GitHubSync(client: server.client(), settings: GitHubSettings(repository: repo))
+        _ = try await sync.upload(original, updateLatest: true)
+        // Same flash image and time taken, different label: duplicates and edited copies are variants.
+        let duplicate = try await store.duplicate(original)
+        let tuned = try await store.saveEditedCopy(of: original, settingsText: "# diff all\nset p_roll = 50\n",
+                                                   label: "high-p", notes: "", date: original.sidecar.createdAt)
+        #expect(duplicate.sidecar.snapshotID != original.sidecar.snapshotID)
+        #expect(tuned.sidecar.snapshotID != original.sidecar.snapshotID)
+        _ = try await sync.upload(duplicate, updateLatest: true)
+        _ = try await sync.upload(tuned, updateLatest: true)
+        // Renaming a variant replaces only that variant's folder.
+        let renamedDuplicate = try await store.rename(duplicate, label: "race")
+        _ = try await sync.upload(renamedDuplicate, updateLatest: true)
+        #expect(Set(try await sync.listRemoteSnapshots().map(\.baseName))
+                == [original.baseName, tuned.baseName, renamedDuplicate.baseName])
+    }
+
+    @Test func foldersWithoutAnIDAreNeverRemoved() async throws {
+        let server = FakeGitHub()
+        let (store, snapshot) = try await makeLibrary()
+        // A snapshot saved by an older app version has no ID in its details file.
+        var legacy = snapshot.sidecar
+        legacy.snapshotID = nil
+        try legacy.encoded().write(to: snapshot.sidecarURL)
+        let old = try #require(try await store.loadAll().first)
+        #expect(old.sidecar.snapshotID == nil)
+        let sync = GitHubSync(client: server.client(), settings: GitHubSettings(repository: repo))
+        _ = try await sync.upload(old, updateLatest: true)
+
+        // The app gives it an ID before uploading the renamed version; the old folder can't be matched, so it stays.
+        let renamed = try await store.ensureID(try await store.rename(old, label: "renamed"))
+        #expect(renamed.sidecar.snapshotID != nil)
+        _ = try await sync.upload(renamed, updateLatest: true)
+        #expect(Set(try await sync.listRemoteSnapshots().map(\.baseName)) == [old.baseName, renamed.baseName])
+    }
+
+    @Test func folderNamesStartWithBoardAndLabel() async throws {
+        let (store, snapshot) = try await makeLibrary()
+        // sampleSidecar: SPEEDYBEEF405V4, label "before-filter-test", Betaflight 4.5.1, 2026-12-05 20:58 UTC.
+        #expect(GitHubSync.folderName(for: snapshot) == "SPEEDYBEEF405V4_before-filter-test_BTFL-4.5.1_2026-12-05_2058")
+        let unlabeled = try await store.rename(snapshot, label: "")
+        #expect(GitHubSync.folderName(for: unlabeled) == "SPEEDYBEEF405V4_BTFL-4.5.1_2026-12-05_2058")
+    }
+
+    @Test func snapshotsInTheOldBoardFolderLayoutAreStillFound() async throws {
+        let server = FakeGitHub()
+        let (_, snapshot) = try await makeLibrary()
+        let sync = GitHubSync(client: server.client(), settings: GitHubSettings(repository: repo))
+        // Upload once, then move the files into the old <BOARD>/<name>/ layout as an earlier version did.
+        _ = try await sync.upload(snapshot, updateLatest: false)
+        let client = server.client()
+        var files: [String: Data] = [:]
+        for type in SnapshotNaming.FileType.allCases {
+            files["SPEEDYBEEF405V4/\(snapshot.baseName)/\(SnapshotNaming.fileName(snapshot.baseName, type))"] = try Data(contentsOf: snapshot.url(type))
+        }
+        let newFolder = GitHubSync.folderName(for: snapshot)
+        let deleting = SnapshotNaming.FileType.allCases.map { "\(newFolder)/\(SnapshotNaming.fileName(snapshot.baseName, $0))" }
+        _ = try await client.commit(repo, branch: "main", files: files, deleting: deleting, message: "old layout")
+        #expect(try await sync.listRemoteSnapshots().map(\.folderPath) == ["SPEEDYBEEF405V4/\(snapshot.baseName)"])
+
+        // Uploading again moves it to the new folder (same snapshot ID) and removes the old one.
+        _ = try await sync.upload(snapshot, updateLatest: false)
+        #expect(try await sync.listRemoteSnapshots().map(\.folderPath) == [newFolder])
     }
 }

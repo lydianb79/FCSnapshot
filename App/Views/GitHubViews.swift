@@ -37,6 +37,7 @@ struct GitHubSettingsSection: View {
                             Image(systemName: "chevron.up.chevron.down")
                         }
                         .menuStyle(.button)
+                        .menuIndicator(.hidden)
                         .fixedSize()
                         .help("Repositories FC Snapshot may use")
                     }
@@ -46,10 +47,11 @@ struct GitHubSettingsSection: View {
             TextField("Folder in the repository", text: $model.gitHubFolder, prompt: Text("Top level"))
             LabeledContent("Status") { status }
             Toggle("Upload every new backup automatically", isOn: $model.gitHubAutoUpload)
+                .help("Backups of simulated boards (simulation mode) are never uploaded")
         } header: {
             Text("GitHub")
         } footer: {
-            Text("Each backup is uploaded as one commit into a folder per board. “latest.diff.txt” in each board folder always holds the newest `diff all`, so its history on GitHub shows how the settings changed.")
+            Text("Each backup is uploaded as one commit into its own folder, named board first, then label, firmware and time (e.g. BETAFPVMATRIX-3IN1_race_INAV-9.1.0_2026-12-06_0704), so GitHub's file list shows what each one is. “latest-settings/<BOARD>.diff.txt” always holds a board's newest `diff all`; its history on GitHub shows how the settings changed.")
         }
         .sheet(isPresented: $showSignIn) { GitHubSignInSheet() }
         .sheet(isPresented: $showTokenSheet) { GitHubTokenSheet() }
@@ -91,8 +93,10 @@ struct GitHubSettingsSection: View {
                 Image(systemName: info.canWrite ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .foregroundStyle(info.canWrite ? Color.themeAccent : .orange)
                 Text(info.canWrite
-                     ? "Connected to \(info.fullName) (\(info.isPrivate ? "private" : "public"), \(branch))"
-                     : "Read-only access to \(info.fullName)")
+                     ? "Connected (\(info.isPrivate ? "private" : "public"), \(branch))"
+                     : "Read-only access")
+                    .fixedSize()
+                    .help(info.fullName)
                 Button("Check Again") { model.checkGitHub() }.buttonStyle(.link)
             }
         case .needsAccess(let repo):
@@ -401,7 +405,8 @@ struct GitHubUploadButton: View {
                     }
                     .disabled(!model.canUploadToGitHub)
                     .help(model.canUploadToGitHub ? "Upload this snapshot to \(model.gitHubRepositoryRef?.description ?? "GitHub") as one commit"
-                                                  : "GitHub isn't connected. Check Settings ▸ GitHub.")
+                          : model.simulationEnabled ? "Uploading is off in simulation mode"
+                          : "GitHub isn't connected. Check Settings ▸ GitHub.")
                 }
             }
             .buttonStyle(.glass).tint(nil)

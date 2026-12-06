@@ -63,52 +63,74 @@ struct SnapshotDetailView: View {
         }
     }
 
+    /// Title block with the GitHub / Compare buttons beside it, or below it when the pane is too narrow.
     private func header(_ s: SnapshotSidecar) -> some View {
-        HStack(alignment: .center, spacing: 16) {
-            IconTile(systemImage: s.kind.symbol, tint: s.kind.tint, size: 64)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Text(s.board).font(.largeTitle.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
-                    Button("Rename Label", systemImage: "pencil") { renaming = true }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                        .help("Rename label")
-                }
-                HStack(spacing: 8) {
-                    Text("\(s.variant.displayName) \(s.version)")
-                        .font(.title3)
-                        .foregroundStyle(Color.subtle)
-                    if !s.label.isEmpty {
-                        Text(s.label).font(.title3.weight(.medium))
-                    }
-                }
-                HStack(spacing: 6) {
-                    Pill(text: s.kind.title, systemImage: s.kind.symbol, tint: s.kind.tint)
-                    Pill(text: s.variant.displayName, tint: s.variant.accent)
-                    Pill(text: snapshot.group ?? "Unfiled", systemImage: "folder", tint: .secondary)
-                    if s.editedFrom != nil { Pill(text: "Edited copy", systemImage: "pencil", tint: Color.themeAccent) }
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 16) {
+                IconTile(systemImage: s.kind.symbol, tint: s.kind.tint, size: 64)
+                titleBlock(s)
+                Spacer(minLength: 12)
+                headerButtons
             }
-            Spacer(minLength: 12)
-            GitHubUploadButton(snapshot: snapshot)
-            Button {
-                model.compareWithBoard()
-            } label: {
-                if model.isReadingBoard {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Label("Compare with Board", systemImage: "arrow.left.arrow.right")
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .center, spacing: 16) {
+                    IconTile(systemImage: s.kind.symbol, tint: s.kind.tint, size: 64)
+                    titleBlock(s)
+                    Spacer(minLength: 0)
                 }
+                HStack(spacing: 10) { headerButtons }
             }
-            .buttonStyle(.glass).tint(nil)
-            .controlSize(.large)
-            .fixedSize()
-            .disabled(!model.canCompareWithBoard)
-            .help(model.selectedIdentity == nil
-                  ? "Connect a board running its firmware to compare its current settings with this snapshot"
-                  : "Read the board's current settings and compare them with this snapshot (the board restarts once)")
         }
         .padding(.bottom, 4)
+    }
+
+    private func titleBlock(_ s: SnapshotSidecar) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(s.board).font(.largeTitle.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
+                Button("Rename Label", systemImage: "pencil") { renaming = true }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Rename label")
+            }
+            HStack(spacing: 8) {
+                Text("\(s.variant.displayName) \(s.version)")
+                    .font(.title3)
+                    .foregroundStyle(Color.subtle)
+                if !s.label.isEmpty {
+                    Text(s.label).font(.title3.weight(.medium))
+                }
+            }
+            .lineLimit(1)
+            .fixedSize()
+            HStack(spacing: 6) {
+                Pill(text: s.kind.title, systemImage: s.kind.symbol, tint: s.kind.tint)
+                Pill(text: s.variant.displayName, tint: s.variant.accent)
+                Pill(text: snapshot.group ?? "Unfiled", systemImage: "folder", tint: .secondary)
+                if s.editedFrom != nil { Pill(text: "Edited copy", systemImage: "pencil", tint: Color.themeAccent) }
+            }
+            .fixedSize()
+        }
+    }
+
+    @ViewBuilder private var headerButtons: some View {
+        GitHubUploadButton(snapshot: snapshot)
+        Button {
+            model.compareWithBoard()
+        } label: {
+            if model.isReadingBoard {
+                ProgressView().controlSize(.small)
+            } else {
+                Label("Compare with Board", systemImage: "arrow.left.arrow.right")
+            }
+        }
+        .buttonStyle(.glass).tint(nil)
+        .controlSize(.large)
+        .fixedSize()
+        .disabled(!model.canCompareWithBoard)
+        .help(model.selectedIdentity == nil
+              ? "Connect a board running its firmware to compare its current settings with this snapshot"
+              : "Read the board's current settings and compare them with this snapshot (the board restarts once)")
     }
 
     @State private var showTechnical = false

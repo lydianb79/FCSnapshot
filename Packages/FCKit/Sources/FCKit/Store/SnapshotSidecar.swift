@@ -80,6 +80,9 @@ public struct SnapshotSidecar: Codable, Sendable, Hashable {
     public var settingsFile: SettingsFileKind?
     /// Base name of the snapshot this one was edited from. The original is never changed.
     public var editedFrom: String?
+    /// Permanent identity: kept when the snapshot is renamed, new for duplicates and edited copies.
+    /// Nil in snapshots saved before it existed (see `SnapshotStore.ensureID`).
+    public var snapshotID: String?
 
     public init(kind: SnapshotKind, createdAt: Date, identity: FirmwareIdentity, mcu: String?, mcuFamily: String?,
                 backend: BackendKind?, flash: FlashRecord?, bootloader: BootloaderRecord?, sha256: String?,
@@ -103,6 +106,7 @@ public struct SnapshotSidecar: Codable, Sendable, Hashable {
         self.notes = notes
         self.settingsOnlyReason = settingsOnlyReason
         self.appVersion = appVersion
+        self.snapshotID = UUID().uuidString
     }
 
     public static let encoder: JSONEncoder = {

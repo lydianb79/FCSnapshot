@@ -374,8 +374,10 @@ struct FirmwareBadge: View {
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
         .foregroundStyle(variant.accent)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)   // shrinks a little instead of overflowing a narrow card
         .background(variant.accent.opacity(0.16), in: .capsule)
-        .fixedSize()
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(prefix.map { $0 + " " } ?? "")\(variant.displayName) \(version)")
     }

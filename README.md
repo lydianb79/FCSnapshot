@@ -4,7 +4,7 @@ A native macOS app that takes a **bit-exact snapshot of a flight controller's en
 
 Created by [Rock FPV](https://www.youtube.com/rockfpv).
 
-![FC Snapshot with a connected SpeedyBee F405 V4 and a firmware + settings backup open](docs/screenshots/main.png)
+![FC Snapshot with a simulated SpeedyBee F405 V4 connected and a firmware + settings backup open](docs/screenshots/main.png)
 
 - Two kinds of backup and restore, each in the board mode where it works:
 
@@ -38,12 +38,14 @@ Get the disk image for your Mac from [Releases](https://github.com/lydianb79/FCS
 
 FC Snapshot can keep your backups in a repository in **your own** GitHub account. Settings ▸ GitHub shows these steps too:
 
+<img src="docs/screenshots/settings-github.png" alt="GitHub settings: signed in, repository, connection status and automatic upload" width="560">
+
 1. **Create a repository** for the backups (private recommended), or use an existing one.
 2. Click **Sign in with GitHub**. The app shows a code; enter it on github.com and sign in there with your own password. The password never goes through FC Snapshot.
 3. **Give FC Snapshot access** to that repository: on GitHub choose *Only select repositories*, pick it and click *Install*. The app ([FC Snapshot by Rock FPV](https://github.com/apps/fc-snapshot-by-rock-fpv)) only gets *Contents: Read and write* on the repositories you choose.
 4. **Choose the repository** in Settings if it isn't filled in. When the status says *Connected*, every new backup is uploaded automatically (switchable), or use **Upload to GitHub** (⇧⌘U) on any snapshot.
 
-Layout in the repository: `<BOARD>/<snapshot>/` with the `.bin`, `diff all`, `dump all` and `.json`, one commit per backup. `<BOARD>/latest.diff.txt` always holds the board's newest `diff all`, so its history on GitHub shows how the settings changed. *File ▸ Import from GitHub…* lists the repository's snapshots and imports them (flash images are checked against their SHA-256), e.g. on another Mac.
+Layout in the repository: one folder per backup, named board first so the file list on GitHub shows what each one is, e.g. `BETAFPVMATRIX-3IN1_race_INAV-9.1.0_2026-12-06_0704/` (board, label, firmware, date and time), holding the `.bin`, `diff all`, `dump all` and `.json`; one commit per backup. Renaming a backup renames its folder on GitHub; duplicates and edited copies always get folders of their own. `latest-settings/<BOARD>.diff.txt` always holds a board's newest `diff all`, so its history on GitHub shows how the settings changed. *File ▸ Import from GitHub…* lists the repository's snapshots and imports them (flash images are checked against their SHA-256), e.g. on another Mac.
 
 Prefer a token? *Use Access Token…* opens GitHub's token page pre-filled; give it access to the one repository with *Contents: Read and write*. Sign-ins and tokens are stored in the macOS Keychain.
 
