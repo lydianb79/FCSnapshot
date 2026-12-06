@@ -31,7 +31,7 @@ Created by [Rock FPV](https://www.youtube.com/rockfpv).
 
 ## Download
 
-Get the latest `FC-Snapshot-<version>.zip` (universal: Apple silicon and Intel) from [Releases](https://github.com/lydianb79/FCSnapshot/releases), unzip it and move *FC Snapshot* to Applications. The app is ad-hoc signed, not notarized, so macOS blocks the first start: right-click the app, choose **Open**, and confirm. If macOS says the app is damaged, run:
+Get the latest zip for your Mac from [Releases](https://github.com/lydianb79/FCSnapshot/releases): `FC-Snapshot-<version>-arm64.zip` for Apple silicon (M1 and later) or `FC-Snapshot-<version>-x86_64.zip` for Intel. Unzip it and move *FC Snapshot* to Applications. The app is ad-hoc signed, not notarized, so macOS blocks the first start: right-click the app, choose **Open**, and confirm. If macOS says the app is damaged, run:
 
 ```bash
 xattr -dr com.apple.quarantine "/Applications/FC Snapshot.app"
