@@ -32,7 +32,14 @@ Created by [Rock FPV](https://www.youtube.com/rockfpv).
 
 ## Download
 
-Get the disk image for your Mac from [Releases](https://github.com/lydianb79/FCSnapshot/releases): `FC-Snapshot-<version>-arm64.dmg` for Apple silicon (M1 and later) or `FC-Snapshot-<version>-x86_64.dmg` for Intel. Open it and drag **FC Snapshot** onto **Applications**. The app is signed with a Developer ID and notarized by Apple, so it opens without warnings.
+The current version is **[FC Snapshot 0.1.1](https://github.com/lydianb79/FCSnapshot/releases/tag/v0.1.1)**. Download the disk image for your Mac:
+
+| Mac | Download |
+|---|---|
+| Apple silicon (M1 and later) | [FC-Snapshot-0.1.1-arm64.dmg](https://github.com/lydianb79/FCSnapshot/releases/download/v0.1.1/FC-Snapshot-0.1.1-arm64.dmg) |
+| Intel | [FC-Snapshot-0.1.1-x86_64.dmg](https://github.com/lydianb79/FCSnapshot/releases/download/v0.1.1/FC-Snapshot-0.1.1-x86_64.dmg) |
+
+Open it and drag **FC Snapshot** onto **Applications**; this also replaces an older version and keeps your library and settings. The app is signed with a Developer ID and notarized by Apple, so it opens without warnings. Requires macOS 26 or later.
 
 ## GitHub backups
 
