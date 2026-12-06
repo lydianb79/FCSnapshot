@@ -137,6 +137,14 @@ struct WorkflowContext: Sendable {
         duration * environment.timeScale
     }
 
+    /// Bootloader devices plugged in right now, so a wait can skip ones that were already there.
+    /// Only bootloader IDs count: USB device ids come from the port location, and the bootloader
+    /// re-enumerates on the same port the firmware used, so it gets the firmware's id.
+    func bootloadersPresent() -> Set<String> {
+        let ids = Set(matrix.allBootloaderIDs)
+        return Set(environment.devices.current().usbDevices.filter { ids.contains($0.usbID) }.map(\.id))
+    }
+
     /// Waits for the bootloader; after the family's timeout, asks for manual entry and keeps watching.
     func waitForBootloader(usbIDs: Set<USBID>, before: Set<String>, family: MCUFamily?) async throws -> USBDeviceInfo {
         let timeout = scaled(.seconds(family?.bootloader.enterTimeoutSeconds ?? 15))

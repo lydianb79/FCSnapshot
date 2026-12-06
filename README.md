@@ -27,7 +27,7 @@ Created by [Rock FPV](https://www.youtube.com/rockfpv).
 - Boards whose flash can't be read (read-out protection, unsupported bootloader) get a settings snapshot, and the app says why.
 - Automatic bootloader (DFU) entry and exit, and a manual **Enter DFU / Exit DFU** button.
 - A snapshot library that is just files in a folder you choose (sync with iCloud Drive or Dropbox, or copy it to another Mac).
-- **Six dark themes**: Abyss (default), Ember, Carbon, Synthwave, Racing and Moss. Each changes colours, card style, corner shapes, icons and font. Pick one in *Settings ▸ Theme* or *View ▸ Theme*; see [Themes](#themes).
+- **Six dark themes**: Abyss (default), Ember, Carbon, Synthwave, Racing and Moss. Each changes colours, card style, corner shapes, icons and font. Pick one in *View ▸ Theme*; see [Themes](#themes).
 
 ## Download
 
@@ -39,9 +39,7 @@ xattr -dr com.apple.quarantine "/Applications/FC Snapshot.app"
 
 ## Themes
 
-All themes are dark. The choice switches instantly; the sidebar selection colour follows after a relaunch (Settings offers *Relaunch Now*).
-
-![Theme picker in Settings](docs/screenshots/settings-themes.png)
+All themes are dark. The choice switches instantly; the sidebar selection colour follows after a relaunch (*View ▸ Relaunch to Update Sidebar Colour*).
 
 | | |
 |---|---|

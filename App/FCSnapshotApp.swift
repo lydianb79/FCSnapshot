@@ -149,6 +149,9 @@ struct AppCommands: Commands {
                     Text(theme.name).tag(theme)
                 }
             }
+            if ThemeStore.shared.systemAccentPending {
+                Button("Relaunch to Update Sidebar Colour") { relaunchApp() }
+            }
         }
     }
 }

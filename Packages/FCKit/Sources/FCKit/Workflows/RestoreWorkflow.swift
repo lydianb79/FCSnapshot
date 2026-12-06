@@ -78,7 +78,7 @@ public struct RestoreWorkflow: Sendable {
                     throw FCError.cancelled
                 }
                 events(.started(.enterBootloader))
-                let before = Set(context.environment.devices.current().usbDevices.map(\.id))
+                let before = context.bootloadersPresent()
                 try await session.rebootToBootloader(family: family)
                 await session.close()
                 events(.finished(.enterBootloader))
@@ -358,7 +358,7 @@ public struct BootloaderControl: Sendable {
         events(.started(.enterBootloader))
         let transport = try await context.openWithRetry(port, attempts: 1)
         let session = FirmwareSession(transport: transport, matrix: context.matrix, log: context.log)
-        let before = Set(context.environment.devices.current().usbDevices.map(\.id))
+        let before = context.bootloadersPresent()
         let family: MCUFamily?
         var kept: KeptSettings?
         do {
