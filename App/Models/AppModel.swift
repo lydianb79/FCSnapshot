@@ -68,7 +68,7 @@ final class AppModel {
         }
     }
     var showLog: Bool { didSet { UserDefaults.standard.set(showLog, forKey: "showLog") } }
-    /// Use the built-in DFU implementation instead of dfu-util (experimental).
+    /// Use the built-in DFU implementation instead of dfu-util (on by default).
     var useNativeDFU: Bool {
         didSet {
             UserDefaults.standard.set(useNativeDFU, forKey: "useNativeDFU")
@@ -128,7 +128,7 @@ final class AppModel {
         showLog = defaults.bool(forKey: "showLog")
         safetyBackup = defaults.object(forKey: "safetyBackup") as? Bool ?? false
         showMenuBarExtra = defaults.object(forKey: "showMenuBarExtra") as? Bool ?? true
-        useNativeDFU = defaults.bool(forKey: "useNativeDFU")
+        useNativeDFU = defaults.object(forKey: "useNativeDFU") as? Bool ?? true
         safetyBackupReadsFlash = defaults.object(forKey: "safetyBackupReadsFlash") as? Bool ?? true
         realDevices = IOKitDeviceSource(log: log.activityLog)
         environment = RealHardwareEnvironment(devices: realDevices, tools: ToolLocator())

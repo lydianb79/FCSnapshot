@@ -31,7 +31,7 @@ Created by [Rock FPV](https://www.youtube.com/rockfpv).
 
 ## Download
 
-Get the latest `FC-Snapshot-<version>.zip` (universal: Apple silicon and Intel) from [Releases](https://github.com/lydianb79/FCSnaphot/releases), unzip it and move *FC Snapshot* to Applications. The app is ad-hoc signed, not notarized, so macOS blocks the first start: right-click the app, choose **Open**, and confirm. If macOS says the app is damaged, run:
+Get the latest `FC-Snapshot-<version>.zip` (universal: Apple silicon and Intel) from [Releases](https://github.com/lydianb79/FCSnapshot/releases), unzip it and move *FC Snapshot* to Applications. The app is ad-hoc signed, not notarized, so macOS blocks the first start: right-click the app, choose **Open**, and confirm. If macOS says the app is damaged, run:
 
 ```bash
 xattr -dr com.apple.quarantine "/Applications/FC Snapshot.app"
@@ -57,7 +57,7 @@ FC Snapshot ▸ About FC Snapshot shows the version and the Rock FPV credit with
 
 - macOS 26 or later (Liquid Glass UI), Apple silicon or Intel.
 - Xcode 26 or later to build (developed with Xcode 27.2 / Swift 6.4).
-- For real hardware: `dfu-util` and/or `picotool` (see below).
+- For real hardware: nothing extra for DFU boards (built-in DFU); `picotool` for RP2350 boards, and optionally `dfu-util` (see below).
 
 ## Building
 
@@ -75,13 +75,13 @@ All device logic lives in the Swift package `Packages/FCKit`, which has its own 
 swift test --package-path Packages/FCKit
 ```
 
-## Built-in DFU (experimental)
+## Built-in DFU
 
-*Settings ▸ Tools ▸ Use built-in DFU* replaces dfu-util with a native DfuSe implementation (Apple's IOUSBHost framework): status polling, set address, sector erase from the device's memory layout, upload, download and leave. The protocol logic is unit-tested against a simulated STM32 bootloader, but it hasn't been verified on every real bootloader yet, so it's off by default. RP2350 boards still use picotool.
+FC Snapshot talks to DFU bootloaders itself, so dfu-util isn't needed. It's a native DfuSe implementation (Apple's IOUSBHost framework): status polling, set address, sector erase from the device's memory layout, upload, download and leave. The protocol logic is unit-tested against a simulated STM32 bootloader and verified on real hardware (enter DFU, full backup, full restore with readback). It's on by default; if a bootloader misbehaves, turn off *Settings ▸ Tools ▸ Use built-in DFU* to use dfu-util instead. RP2350 boards still use picotool.
 
 ## Installing the flash tools
 
-The tools are installed with [Homebrew](https://brew.sh). If you don't have Homebrew yet, install it first by pasting this into Terminal, then run the "Next steps" commands it prints:
+Only RP2350 boards need a tool (`picotool`); `dfu-util` is optional, for when the built-in DFU is switched off. The tools are installed with [Homebrew](https://brew.sh). If you don't have Homebrew yet, install it first by pasting this into Terminal, then run the "Next steps" commands it prints:
 
 ```bash
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
@@ -95,7 +95,7 @@ brew install dfu-util picotool
 
 The app shows these steps itself when a tool is missing, and the Homebrew step only when Homebrew isn't installed.
 
-- **dfu-util**: STM32, AT32, APM32, GD32, UM32 and X32 boards (USB DFU).
+- **dfu-util** (optional): STM32, AT32, APM32, GD32, UM32 and X32 boards (USB DFU), only when the built-in DFU is off.
 - **picotool**: RP2350 boards (BOOTSEL).
 
 FC Snapshot looks in `/opt/homebrew/bin`, `/usr/local/bin`, your `PATH`, and an optional folder set in *Settings ▸ Tools*. If a tool is missing, the app shows install instructions.

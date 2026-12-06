@@ -247,16 +247,18 @@ struct SettingsView: View {
             }
             Section("Tools") {
                 ForEach(ExternalTool.allCases, id: \.self) { tool in
+                    let missing = model.missingTools.contains(tool)
                     LabeledContent(tool.rawValue) {
-                        Text(model.toolPaths[tool]?.path ?? "Not found — \(tool.installCommand)")
-                            .foregroundStyle(model.toolPaths[tool] == nil ? Color.themeAccent : .secondary)
+                        Text(model.toolPaths[tool]?.path
+                             ?? (missing ? "Not found — \(tool.installCommand)" : "Not needed — built-in DFU is on"))
+                            .foregroundStyle(missing ? Color.themeAccent : .secondary)
                             .textSelection(.enabled)
                     }
                 }
                 Toggle(isOn: $model.useNativeDFU) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Use built-in DFU instead of dfu-util (experimental)")
-                        Text("Talks to STM32/AT32/APM32-style bootloaders directly over USB, so dfu-util isn't needed. Not yet verified on every bootloader — switch it off if a board misbehaves. RP2350 boards still use picotool.")
+                        Text("Use built-in DFU instead of dfu-util")
+                        Text("Talks to STM32/AT32/APM32-style bootloaders directly over USB, so dfu-util isn't needed. If a board misbehaves, switch it off to use dfu-util instead. RP2350 boards still use picotool.")
                             .font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
