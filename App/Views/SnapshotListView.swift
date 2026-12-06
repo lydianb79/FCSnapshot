@@ -165,7 +165,7 @@ struct SnapshotListView: View {
             }
         }
         facetPicker("Board", values: model.distinct(\.board), selection: $model.filter.board)
-        facetPicker("MCU", values: model.distinct { $0.mcu ?? "Unknown" }, selection: $model.filter.mcu)
+        facetPicker("MCU", values: model.distinct { $0.displayMCU ?? "Unknown" }, selection: $model.filter.mcu)
         facetPicker("Version", values: model.distinct(\.version), selection: $model.filter.version)
         if hasFacetFilter {
             Divider()
@@ -319,7 +319,7 @@ struct SnapshotRow: View {
                     Circle().fill(s.variant.accent).frame(width: 7, height: 7)
                     Text("\(s.variant.displayName) \(s.version)")
                     Text("·")
-                    Text(s.mcu ?? "MCU unknown")
+                    Text(s.displayMCU ?? "MCU unknown")
                     if let group = snapshot.group {
                         Text("·")
                         Label(group, systemImage: "folder").labelStyle(.titleAndIcon)

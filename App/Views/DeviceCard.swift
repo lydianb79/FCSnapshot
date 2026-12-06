@@ -195,7 +195,7 @@ struct DeviceCard: View {
                 .accessibilityLabel("Mode: firmware running")
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                 GridRow {
-                    Fact(label: "MCU", value: identity.mcuName ?? family?.name ?? "Detected in DFU")
+                    Fact(label: "MCU", value: identity.mcuName ?? model.libraryMCU(for: identity) ?? family?.name ?? "Detected in DFU")
                     Fact(label: "Target", value: identity.targetName)
                 }
                 GridRow {

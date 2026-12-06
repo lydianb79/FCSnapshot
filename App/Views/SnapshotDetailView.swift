@@ -117,7 +117,7 @@ struct SnapshotDetailView: View {
             Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 12) {
                 GridRow {
                     Fact(label: "Taken", value: s.createdAt.formatted(date: .long, time: .shortened))
-                    Fact(label: "MCU", value: s.mcu ?? SupportMatrix.shared.family(id: s.mcuFamily)?.name ?? "Unknown")
+                    Fact(label: "MCU", value: s.displayMCU ?? "Unknown")
                     Fact(label: "Size", value: snapshot.isFull ? snapshot.sizeText : "Settings only")
                 }
                 GridRow {

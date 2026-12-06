@@ -121,3 +121,18 @@ public struct SnapshotSidecar: Codable, Sendable, Hashable {
     public func encoded() throws -> Data { try Self.encoder.encode(self) }
     public static func decode(_ data: Data) throws -> SnapshotSidecar { try decoder.decode(SnapshotSidecar.self, from: data) }
 }
+
+extension SnapshotSidecar {
+    /// The MCU to show: the recorded one, else what the saved bootloader layout identifies
+    /// (snapshots taken before a layout was known), else the family name.
+    public var displayMCU: String? {
+        if let mcu { return mcu }
+        let matrix = SupportMatrix.shared
+        if let bootloader, let regions = try? DfuMemoryLayout.parse(bootloader.memoryLayout),
+           let region = DfuMemoryLayout.selectFirmwareRegion(regions, preferredName: nil),
+           let inferred = matrix.inferFamily(bootloader: bootloader.usbID, region: region) {
+            return inferred.mcu ?? inferred.family.name
+        }
+        return matrix.family(id: mcuFamily)?.name
+    }
+}

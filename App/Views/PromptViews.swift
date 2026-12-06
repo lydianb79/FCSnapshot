@@ -126,7 +126,7 @@ struct RestoreComparisonView: View {
         return [
             ("Firmware", "\(s.variant.displayName) \(s.version)"),
             ("Board", s.board),
-            ("MCU", s.mcu ?? SupportMatrix.shared.family(id: s.mcuFamily)?.name ?? "Unknown"),
+            ("MCU", s.displayMCU ?? "Unknown"),
             ("Bootloader", "\(s.backend?.rawValue ?? "—") · \(s.bootloader?.usbID.description ?? "—")"),
             ("Flash", s.flash.map { "\($0.regionName) @ \(hex($0.startAddress)), \(ByteCountFormatter.string(fromByteCount: Int64($0.size), countStyle: .binary))" } ?? "—"),
             ("Git", s.gitHash),

@@ -93,9 +93,9 @@
     },
     {
       "id": "stm32g4",
-      "name": "STM32G474",
+      "name": "STM32G473 / G474",
       "vendor": "STMicroelectronics",
-      "mcuPatterns": ["STM32G474", "STM32G47X", "STM32G4"],
+      "mcuPatterns": ["STM32G473", "STM32G474", "STM32G47X", "STM32G4"],
       "firmwareSupport": { "BTFL": "4.4 – 2026.12" },
       "boardCount": "22",
       "bootloader": { "name": "STM32 ROM DFU", "usbIDs": ["0483:df11"], "softwareEntry": true, "enterTimeoutSeconds": 15, "manualEntry": "bootButton" },
@@ -104,8 +104,11 @@
       "dfuRegion": "Internal Flash",
       "readback": "yes",
       "backend": "dfu-util",
-      "layoutSignatures": {},
-      "notes": ""
+      "layoutSignatures": {
+        "256*02Kg": "STM32G473/G474",
+        "128*04Kg": "STM32G473/G474"
+      },
+      "notes": "G473 and G474 share the same die, chip ID and 512 KB flash, so the bootloader can't tell them apart. The layout depends on the DBANK option bit: 256 × 2 KB (dual bank, default) or 128 × 4 KB (single bank)."
     },
     {
       "id": "stm32h5",

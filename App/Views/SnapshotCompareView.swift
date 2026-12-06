@@ -15,7 +15,7 @@ struct CompareSide: Identifiable {
         rows = [
             ("Firmware", "\(c.variant.displayName) \(c.version)"),
             ("Board", c.board),
-            ("MCU", c.mcu ?? "—"),
+            ("MCU", c.displayMCU ?? "—"),
             ("Taken", c.createdAt.formatted(date: .abbreviated, time: .shortened)),
             ("Type", c.kind == .full ? "Firmware + Settings" : "Settings"),
             ("Folder", s.group ?? "Unfiled"),

@@ -190,7 +190,7 @@ final class AppModel {
             let s = snapshot.sidecar
             if let v = filter.variant, s.variant != v { return false }
             if let b = filter.board, s.board != b { return false }
-            if let m = filter.mcu, (s.mcu ?? "Unknown") != m { return false }
+            if let m = filter.mcu, (s.displayMCU ?? "Unknown") != m { return false }
             if let v = filter.version, s.version != v { return false }
             if let k = filter.kind, s.kind != k { return false }
             switch filter.group {
@@ -209,6 +209,16 @@ final class AppModel {
         case .board: result.sort { ($0.sidecar.board, $1.sidecar.createdAt) < ($1.sidecar.board, $0.sidecar.createdAt) }
         }
         return result
+    }
+
+    /// The MCU of this board as recorded by an earlier firmware backup in the library
+    /// (INAV doesn't report its MCU, but the bootloader layout identifies it).
+    func libraryMCU(for identity: FirmwareIdentity) -> String? {
+        snapshots
+            .filter { $0.sidecar.variant == identity.variant && $0.sidecar.targetName == identity.targetName
+                && $0.sidecar.boardIdentifier == identity.boardIdentifier && $0.sidecar.bootloader != nil }
+            .max { $0.sidecar.createdAt < $1.sidecar.createdAt }?
+            .sidecar.displayMCU
     }
 
     func distinct(_ key: (SnapshotSidecar) -> String) -> [String] {
