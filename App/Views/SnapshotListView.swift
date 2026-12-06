@@ -316,15 +316,19 @@ struct SnapshotRow: View {
                     }
                 }
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(s.board).font(.headline).lineLimit(1).minimumScaleFactor(0.75)
-                        .layoutPriority(1)   // the board name stays whole; the label gives way first
-                    if !s.label.isEmpty {
-                        Text(s.label)
-                            .font(.callout)
-                            .foregroundStyle(Color.subtle)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                // Board and label side by side, or the label on its own line when they don't fit — never cut.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        Text(s.board).font(.headline).lineLimit(1)
+                        if !s.label.isEmpty {
+                            Text(s.label).font(.callout).foregroundStyle(Color.subtle).lineLimit(1)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(s.board).font(.headline).lineLimit(1).minimumScaleFactor(0.75)
+                        if !s.label.isEmpty {
+                            Text(s.label).font(.callout).foregroundStyle(Color.subtle).lineLimit(1).minimumScaleFactor(0.75)
+                        }
                     }
                 }
                 HStack(spacing: 6) {
